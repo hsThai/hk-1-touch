@@ -38,7 +38,7 @@ function StaffKpiTab({ currentUser }) {
     try {
       const [l, r, s] = await Promise.all([
         ActionLog.list({ limit:500, sort:"-id" }),
-        RepairOrder.list({ limit:500 }),
+        RepairOrder.listAll({}),
         Staff.list({ limit:100 }),
       ]);
       setLogs(l||[]);

@@ -165,10 +165,10 @@ export default function DebtNccPage({ user }) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const vs = await DebtVoucher.filter({ voucher_type:"payable" }, { sort:"-id", limit:500 }).catch(()=>[]);
+      const vs = await DebtVoucher.listAll({ filter: 'voucher_type="payable"', sort:"-id" }).catch(()=>[]);
       setVouchers(vs || []);
       const ids = new Set((vs||[]).map(v=>v.id));
-      const pays = await DebtPayment.list({ sort:"-id", limit:500 }).catch(()=>[]);
+      const pays = await DebtPayment.listAll({ sort:"-id" }).catch(()=>[]);
       setPayments((pays||[]).filter(p => ids.has(p.voucher_id)));
       // Nghiệp vụ kế toán: sổ chi tiết (chứng từ thanh toán) là nguồn sự thật.
       // Còn nợ được TÍNH LẠI từ chứng từ, không tin field remaining/paid_amount trên phiếu (dễ bị sửa tay lệch sổ).

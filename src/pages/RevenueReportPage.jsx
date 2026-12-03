@@ -158,7 +158,7 @@ function CashJournalTab() {
 
   useEffect(() => {
     setLoading(true);
-    CashJournal.list({ limit:500, sort:"-journal_date" })
+    CashJournal.listAll({ sort:"-journal_date" })
       .then(d => setJournals(d||[]))
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -481,7 +481,7 @@ function ProfitLossTab({ repairOrders, saleOrders, expenses }) {
   const [stockExps,   setStockExps]   = useState([]);
 
   useEffect(() => {
-    StockExportRequest.list({ limit:500, sort:"-updated" })
+    StockExportRequest.listAll({ sort:"-updated" })
       .then(d => setStockExps(d||[])).catch(()=>{});
   }, []);
 
@@ -673,10 +673,10 @@ export default function RevenueReportPage({ user }) {
       setLoading(true);
       try {
         const [ro,so,soi,ex] = await Promise.all([
-          RepairOrder.list({ limit:500, sort:"-received_date" }),
-          SaleOrder.list({ limit:500, sort:"-id" }),
+          RepairOrder.listAll({ sort:"-received_date" }),
+          SaleOrder.listAll({ sort:"-id" }),
           SaleOrderItem.list({ limit:1000, sort:"-id" }),
-          Expense.list({ limit:500, sort:"-expense_date" }),
+          Expense.listAll({ sort:"-expense_date" }),
         ]);
         setRepairOrders(ro||[]); setSaleOrders(so||[]); setSaleOrderItems(soi||[]); setExpenses(ex||[]);
       } catch {}
@@ -823,7 +823,7 @@ export default function RevenueReportPage({ user }) {
       sumRow = [["Tổng kỳ", repairRev, saleRev, totalRev, totalExp, profit]];
     } else if (detailTab === "cash_journal") {
       sheetName = "Sổ quỹ";
-      const journals = await CashJournal.list({ limit:500, sort:"-journal_date" }).catch(()=>[]);
+      const journals = await CashJournal.listAll({ sort:"-journal_date" }).catch(()=>[]);
       const inJ = journals.filter(j=>inPeriod(j.journal_date, period, customFrom, customTo));
       rows = [["Ngày","Loại","Chứng từ","Diễn giải","H.thức","Số tiền"],
         ...inJ.map(j=>[j.journal_date||"", j.entry_type==="receipt"?"Thu":"Chi",

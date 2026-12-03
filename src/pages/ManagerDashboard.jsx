@@ -350,7 +350,7 @@ function RevenueTab({ repairOrders, saleOrders, expenses }) {
   useEffect(() => {
     const now = new Date();
     const fromDate = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-    SaleOrder.list({ filter: `created_date>="${fromDate}"`, limit: 500 }).then(orders => {
+    SaleOrder.listAll({ filter: `created_date>="${fromDate}"` }).then(orders => {
       const map = {};
       for (const o of orders) {
         const items = o.items || o.products || [];
@@ -949,7 +949,7 @@ function DebtPayableContent() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
-    DebtVoucher.list({
+    DebtVoucher.listAll({
       filter: `type="payable"&&status!="paid"`,
       sort: "-id",
     }).then(setItems).catch(()=>setItems([])).finally(()=>setLoading(false));
@@ -987,7 +987,7 @@ function DebtOverdueContent() {
   const [loading, setLoading] = useState(true);
   const today = new Date().toISOString().slice(0,10);
   useEffect(() => {
-    DebtVoucher.list({
+    DebtVoucher.listAll({
       filter: `status!="paid"&&due_date<="${today}"`,
       sort: "due_date",
     }).then(setItems).catch(()=>setItems([])).finally(()=>setLoading(false));
@@ -1150,7 +1150,7 @@ function CashflowSubTab({ repairOrders, expenses, saleOrders }) {
 
   useEffect(() => {
     const today = new Date().toISOString().slice(0,10);
-    CashJournal.list({ limit: 500, sort:"-id" }).then(entries => {
+    CashJournal.listAll({ sort:"-id" }).then(entries => {
       const todayEntries = entries.filter(e => (e.journal_date||"").startsWith(today));
       const totalIn  = todayEntries.filter(e=>e.entry_type==="receipt").reduce((s,e)=>s+(e.amount||0),0);
       const totalOut = todayEntries.filter(e=>e.entry_type==="payment").reduce((s,e)=>s+(e.amount||0),0);
@@ -1674,16 +1674,16 @@ export default function ManagerDashboard({ user, initialTab = "overview", onTabC
     setLoading(true);
     const safe = (p) => p.catch(e => { console.warn("MD fetch warn:", e?.message); return []; });
     const [orders, sales, exps, parts, staffList, custs, imports, ledger, usages, journals] = await Promise.all([
-      safe(RepairOrder.list({ limit:500, sort:"-received_date" })),
-      safe(SaleOrder.list({ limit:200, sort:"-id" })),
-      safe(Expense.list({ limit:200, sort:"-expense_date" })),
-      safe(SparePart.list({ limit:500 })),
+      safe(RepairOrder.listAll({ sort:"-received_date" })),
+      safe(SaleOrder.listAll({ sort:"-id" })),
+      safe(Expense.listAll({ sort:"-expense_date" })),
+      safe(SparePart.listAll({})),
       safe(Staff.list({ limit:100 })),
-      safe(Customer.list({ limit:500 })),
+      safe(Customer.listAll({})),
       safe(StockImport.list({ limit:50, sort:"-id" })),
-      safe(StockLedger.list({ limit:500 })),
+      safe(StockLedger.listAll({})),
       safe(SparePartUsage.list({ limit:100, sort:"-id" })),
-      safe(CashJournal.list({ limit:500, sort:"-id" })),
+      safe(CashJournal.listAll({ sort:"-id" })),
     ]);
 
     // Aggregate ledger

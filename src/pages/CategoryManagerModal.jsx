@@ -59,7 +59,7 @@ export default function CategoryManagerModal({ user, onClose, onChanged }) {
     try {
       const [catData, parts] = await Promise.all([
         ProductCategory.list({ limit: 200, sort: "sort_order,name" }),
-        SparePart.list({ limit: 500 }),
+        SparePart.listAll({}),
       ]);
       setCats(catData || []);
       const usage = {};

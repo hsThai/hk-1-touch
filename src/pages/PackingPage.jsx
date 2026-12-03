@@ -816,7 +816,7 @@ export default function PackingPage({ user, onBack, focusOrderCode, onFocusConsu
   async function loadOrders() {
     setLoading(true);
     try {
-      const list = await SaleOrder.list({ limit: 200, sort: "-id" });
+      const list = await SaleOrder.listAll({ sort: "-id" });
       setOrders((list || []).filter(o => o.status !== "cancelled"));
     } catch (e) { showToast("Lỗi tải đơn: " + e.message, "err"); }
     setLoading(false);

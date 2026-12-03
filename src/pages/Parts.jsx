@@ -37,7 +37,7 @@ export default function SparePartModal({ order, currentStaff, onClose, onDone })
     setLoading(true);
     try {
       const [p, u] = await Promise.all([
-        SparePart.filter({ is_active: true }),
+        SparePart.listAll({ filter: "is_active=true" }),
         SparePartUsage.filter({ order_id: order.id }),
       ]);
       setParts(p.sort((a,b) => a.name.localeCompare(b.name)));
@@ -59,7 +59,7 @@ export default function SparePartModal({ order, currentStaff, onClose, onDone })
       // Tìm ledger trong kho đã chọn
       let ledger = null;
       try {
-        const ledgers = await StockLedger.list({ limit:500 });
+        const ledgers = await StockLedger.listAll({});
         ledger = (ledgers||[]).find(l => l.warehouse_id === selectedWH && l.part_id === part.id);
       } catch {}
 

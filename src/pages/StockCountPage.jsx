@@ -884,10 +884,9 @@ function StockCountHistory({ user }) {
   useEffect(() => {
     async function load() {
       try {
-        const data = await StockLedger.list({
+        const data = await StockLedger.listAll({
           filter: 'txn_type="count"',
           sort: "-id",
-          limit: 500,
         });
         const items = data || [];
         // Group theo ngày tạo (YYYY-MM-DD)

@@ -47,8 +47,8 @@ export default function CashierConfirmPage({ user, focusOrder, onFocusDone }) {
     setLoading(true);
     try{
       const [all, journals, dtOrders] = await Promise.all([
-        SaleOrder.list({limit:200,sort:"-id"}),
-        CashJournal.list({limit:500,sort:"-id",filter:`(journal_date="${getLocalDate()}")&&(ref_type="sale_order")`}),
+        SaleOrder.listAll({sort:"-id"}),
+        CashJournal.listAll({sort:"-id",filter:`(journal_date="${getLocalDate()}")&&(ref_type="sale_order")`}),
         fetch(`${getPbUrl()}/api/collections/return_orders/records?perPage=100&sort=-id&filter=(return_type="refund")`, {
           headers: (()=>{ const t=getAuth().token; return t?{Authorization:t}:{}; })()
         }).then(r=>r.ok?r.json():{items:[]}).catch(()=>({items:[]})),

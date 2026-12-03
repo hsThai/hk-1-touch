@@ -30,8 +30,8 @@ function OverviewTab({ user }) {
       setLoading(true);
       try {
         const [ro, so] = await Promise.all([
-          RepairOrder.list({ limit: 500, sort: "-received_date" }),
-          SaleOrder.list({ limit: 500, sort: "-id" }),
+          RepairOrder.listAll({ sort: "-received_date" }),
+          SaleOrder.listAll({ sort: "-id" }),
         ]);
         setRepairOrders(ro || []);
         setSaleOrders(sortNewestFirst(so));
@@ -97,12 +97,12 @@ function ShiftReconcilePage({ user }) {
     setLoading(true);
     try {
       const [repairs, sales, exps, journals, reconciles, allVouchers] = await Promise.all([
-        RepairOrder.list({ limit:500 }),
-        SaleOrder.list({ limit:500 }),
-        Expense.list({ limit:200 }),
-        CashJournal.list({ limit:1000, sort:"-id" }),
+        RepairOrder.listAll({}),
+        SaleOrder.listAll({}),
+        Expense.listAll({}),
+        CashJournal.listAll({ sort:"-id" }),
         ShiftReconcile.list({ limit:50, sort:"-id" }),
-        DebtVoucher.list({ limit:200, sort:"-id" }),
+        DebtVoucher.listAll({ sort:"-id" }),
       ]);
 
       // Lưu danh sách ngày đã đối soát

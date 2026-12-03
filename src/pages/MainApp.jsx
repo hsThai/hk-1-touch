@@ -941,7 +941,7 @@ function MainAppContent({ onUserChange }) {
             // Fallback về PocketBase nếu B44 lỗi
             return [];
           }),
-          RepairOrder.list({ sort: "-received_date", limit: 200 }).catch(() => []),
+          RepairOrder.listAll({ sort: "-received_date" }).catch(() => []),
         ]);
         const mappedUsers = staffList.map(s => ({
           id: s.id,
@@ -1092,7 +1092,7 @@ function MainAppContent({ onUserChange }) {
     async function checkExportDeadlines() {
       try {
         // Lấy tất cả phiếu pending chưa nhắc
-        const pending = await StockExportRequest.filter({ status: "pending" });
+        const pending = await StockExportRequest.listAll({ filter: 'status="pending"' });
         const now = Date.now();
         for (const req of pending) {
           if (!req.due_datetime || req.reminded_15min) continue;

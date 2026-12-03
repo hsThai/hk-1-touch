@@ -261,8 +261,8 @@ function WarehouseHome({ user, setPage }) {
     try {
       // Dùng list + lọc client-side để tránh lỗi filter trên PocketBase
       const [allExports, parts, imports, allLedgers] = await Promise.all([
-        StockExportRequest.list({ limit:500 }).catch(() => []),
-        SparePart.list({ limit:500 }).catch(() => []),
+        StockExportRequest.listAll({}).catch(() => []),
+        SparePart.listAll({}).catch(() => []),
         StockImport.list({ limit:200, sort:"-id" }).catch(() => []),
         StockLedger.list({ limit:2000 }).catch(() => []),
       ]);

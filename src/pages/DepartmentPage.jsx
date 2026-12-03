@@ -315,7 +315,7 @@ export default function DepartmentPage({ user }) {
     try {
       const [ds, ss] = await Promise.all([
         Department.list({ sort:"sort_order", limit:50 }),
-        Staff.list({ limit:300 }),
+        Staff.listAll({}),
       ]);
       if ((ds||[]).length === 0 && !seeded) {
         setSeeded(true);

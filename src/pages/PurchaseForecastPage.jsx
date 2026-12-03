@@ -18,8 +18,8 @@ export default function PurchaseForecastPage({ user }) {
   async function load() {
     setLoading(true);
     const [p, im] = await Promise.allSettled([
-      SparePart.list({ limit:500 }),
-      StockImport.list({ limit:200, sort:"-id" }),
+      SparePart.listAll({}),
+      StockImport.listAll({ sort:"-id" }),
     ]);
     setParts(p.status==="fulfilled" ? (p.value || []) : []);
     setImports(im.status==="fulfilled" ? (im.value || []) : []);

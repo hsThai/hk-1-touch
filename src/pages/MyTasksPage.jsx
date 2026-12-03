@@ -122,7 +122,7 @@ export default function MyTasksPage({ user, orders = [], setPage, onNewOrder, on
       const st = await Staff.list().catch(() => []);
       if (!cancelled) setStaffList(st);
       if (["sales_rep", "sales", "marketing"].includes(role)) {
-        const so = await SaleOrder.list({ limit: 200, sort: "-id" }).catch(() => []);
+        const so = await SaleOrder.listAll({ sort: "-id" }).catch(() => []);
         if (!cancelled) setTeamSales(so);
       }
     })();
@@ -270,13 +270,13 @@ export default function MyTasksPage({ user, orders = [], setPage, onNewOrder, on
       try {
         const data = {};
         if (["cashier", "accountant", "manager", "admin", "owner"].includes(role) || canViewPack || canViewShip) {
-          data.saleOrders = await SaleOrder.list({ limit: 200, sort: "-id" }).catch(() => []);
+          data.saleOrders = await SaleOrder.listAll({ sort: "-id" }).catch(() => []);
         }
         if (["warehouse", "manager", "admin", "owner"].includes(role)) {
           const [exports, imports, ledgers] = await Promise.all([
-            StockExportRequest.list({ limit: 200 }).catch(() => []),
-            StockImport.list({ limit: 100, sort: "-id" }).catch(() => []),
-            StockLedger.list({ limit: 500 }).catch(() => []),
+            StockExportRequest.listAll({}).catch(() => []),
+            StockImport.listAll({ sort: "-id" }).catch(() => []),
+            StockLedger.listAll({}).catch(() => []),
           ]);
           data.stockExports = exports;
           data.stockImports = imports;
@@ -285,10 +285,10 @@ export default function MyTasksPage({ user, orders = [], setPage, onNewOrder, on
         if (["accountant", "manager", "admin", "owner"].includes(role)) {
           // Chạy SONG SONG (Promise.all) — trước đây await tuần tự 5 lần × ~500ms latency mỗi request
           const [debts, saleJournal, journalAll, acctImports, returns] = await Promise.all([
-            DebtVoucher.list({ limit: 200, sort: "-id" }).catch(() => []),
-            CashJournal.list({ limit: 500, sort: "-id", filter: 'ref_type="sale_order"' }).catch(() => []),
-            CashJournal.list({ limit: 500, sort: "-id" }).catch(() => []),
-            StockImport.list({ limit: 200, sort: "-id" }).catch(() => []),
+            DebtVoucher.listAll({ sort: "-id" }).catch(() => []),
+            CashJournal.listAll({ sort: "-id", filter: 'ref_type="sale_order"' }).catch(() => []),
+            CashJournal.listAll({ sort: "-id" }).catch(() => []),
+            StockImport.listAll({ sort: "-id" }).catch(() => []),
             ReturnOrder.list({ limit: 100, sort: "-id" }).catch(() => []),
           ]);
           data.debts = debts;

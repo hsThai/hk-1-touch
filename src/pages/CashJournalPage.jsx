@@ -149,7 +149,7 @@ export default function CashJournalPage({ user }) {
   async function load() {
     setLoading(true);
     try {
-      const d = await CashJournal.list({ limit:2000, sort:"-journal_date" });
+      const d = await CashJournal.listAll({ sort:"-journal_date" });
       setAll(d||[]);
     } catch {}
     setLoading(false);

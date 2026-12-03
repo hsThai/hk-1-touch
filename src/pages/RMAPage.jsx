@@ -29,7 +29,7 @@ async function fetchLedgerRows(part) {
   if (part?.id)  conds.push(`part_id="${esc(part.id)}"`);
   if (part?.sku) conds.push(`sku="${esc(part.sku)}"`);
   if (!conds.length) return [];
-  const rows = await StockLedger.filter(conds.join(" || "), { limit: 300 }).catch(() => []);
+  const rows = await StockLedger.listAll({ filter: conds.join(" || ") }).catch(() => []);
   return rows || [];
 }
 
@@ -101,7 +101,7 @@ export function CreateRMAModal({ user, suppliers, spareParts, prefill, warehouse
     (async () => {
       try {
         const [imps, its] = await Promise.all([
-          StockImport.list({ sort:"-id", limit:300 }).catch(()=>[]),
+          StockImport.listAll({ sort:"-id" }).catch(()=>[]),
           StockImportItem.list({ sort:"-id", limit:1000 }).catch(()=>[]),
         ]);
         if (!alive) return;
@@ -177,7 +177,7 @@ export function CreateRMAModal({ user, suppliers, spareParts, prefill, warehouse
     if (!importId) return;
     (async () => {
       try {
-        const its = await StockImportItem.filter(`import_id="${importId}"`, { limit:500 });
+        const its = await StockImportItem.listAll({ filter: `import_id="${importId}"` });
         if (alive) setImportItems(its || []);
       } catch { if (alive) setImportItems([]); }
     })();
@@ -409,9 +409,9 @@ export default function RMAPage({ user, readOnly = false }) {
     setLoading(true);
     try {
       const [tk, sup, prt] = await Promise.all([
-        RMATicket.list({ sort:"-id", limit:300 }).catch(()=>[]),
-        Supplier.list({ sort:"name", limit:300 }).catch(()=>[]),
-        SparePart.list({ sort:"name", limit:500 }).catch(()=>[]),
+        RMATicket.listAll({ sort:"-id" }).catch(()=>[]),
+        Supplier.listAll({ sort:"name" }).catch(()=>[]),
+        SparePart.listAll({ sort:"name" }).catch(()=>[]),
       ]);
       setTickets(tk || []); setSuppliers(sup || []); setParts(prt || []);
     } catch (e) { console.error("RMAPage load:", e); }

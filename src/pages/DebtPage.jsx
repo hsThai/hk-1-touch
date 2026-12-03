@@ -297,7 +297,7 @@ function TabContent({ vtype, user }) {
   async function load() {
     setLoading(true);
     try {
-      const data = await DebtVoucher.filter({ voucher_type: vtype });
+      const data = await DebtVoucher.listAll({ filter: `voucher_type="${vtype}"` });
       setList((data||[]).sort((a,b) => (b.id > a.id ? 1 : -1)));
     } catch {}
     setLoading(false);
@@ -407,7 +407,7 @@ function OverdueTab({ user }) {
     async function load() {
       try {
         const today = new Date().toISOString().slice(0, 10);
-        const data = await DebtVoucher.filter({ status_neq: "paid" }, { sort: "due_date", limit: 500 });
+        const data = await DebtVoucher.listAll({ filter: 'status_neq="paid"', sort: "due_date" });
         // Lọc thêm due_date < today ở frontend (filter API không hỗ trợ date compare đầy đủ)
         const overdue = (data || []).filter(i =>
           i.due_date && i.due_date < today && i.status !== "paid"

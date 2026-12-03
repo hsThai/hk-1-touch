@@ -64,7 +64,7 @@ export default function ExpensePage({ user }) {
   async function loadExpenses() {
     setLoading(true);
     try {
-      const list = await Expense.list({ limit:500, sort:"-expense_date" });
+      const list = await Expense.listAll({ sort:"-expense_date" });
       setExpenses(list||[]);
     } catch {}
     setLoading(false);
