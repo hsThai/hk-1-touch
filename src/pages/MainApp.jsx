@@ -598,7 +598,7 @@ function MainAppContent({ onUserChange }) {
   };
   const users = users_raw;
   const [dataLoading, setDataLoading] = useState(true);
-  const [page, setPageRaw] = useState(() => (readPageFromUrl().order ? readPageFromUrl().page : "") || "my_tasks");
+  const [page, setPageRaw] = useState(() => readPageFromUrl().page || "my_tasks");
   // Chặn rời trang khi đang làm dở (chưa lưu) — hỏi lại trước khi đổi trang
   const unsavedItems = useBeforeUnloadGuard();
   const [pendingPage, setPendingPage] = useState(null);
@@ -1492,9 +1492,9 @@ function MainAppContent({ onUserChange }) {
     setUser(u);
     onUserChange?.(u);
     setLoggedOut(false);
-    // Mọi vai trò đều vào "Việc của tôi" sau đăng nhập (trừ deep link ?o= mở đơn cụ thể)
+    // Mọi vai trò đều vào "Việc của tôi" sau đăng nhập, trừ khi mở bằng link ?p=... / ?o=...
     const url = readPageFromUrl();
-    if (!url.order) setPage("my_tasks");
+    if (!url.page && !url.order) setPage("my_tasks");
   }} loggedOut={loggedOut} />;
   if (user.must_change_password) return <ChangePassword user={user} forceChange={true} onSuccess={() => setUser(u => ({...u, must_change_password: false}))} />;
 
