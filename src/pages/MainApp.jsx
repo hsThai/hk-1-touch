@@ -672,13 +672,9 @@ function MainAppContent({ onUserChange }) {
   const isReception  = role === "receptionist";
   const isRoleHome   = ["cashier","accountant","marketing","support","packer","delivery","it","viewer","supervisor"].includes(role);
 
-  // ── Set initial page khi user login lần đầu ──────────────
-  useEffect(() => {
-    if (!user) return;
-    // Mọi vai trò đều bắt đầu ở "Việc của tôi" (trừ deep link ?o= mở đơn cụ thể)
-    const url = readPageFromUrl();
-    if (!url.order && page !== "my_tasks") setPageRaw("my_tasks");
-  }, [user]);
+  // ── Trang mặc định ──────────────────────────────────────
+  // Đã mặc định "Việc của tôi" trong useState(page) ở trên.
+  // KHÔNG ép lại ở đây: nếu ép sẽ phá deep link ?p=... (mở tab mới, F5, mở thẳng đơn).
 
   // Auto mở accordion chứa page hiện tại
   useEffect(() => {
