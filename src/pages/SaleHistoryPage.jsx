@@ -364,11 +364,13 @@ export default function SaleHistoryPage({ user, onCollect }) {
     } catch (e) { console.error(e); }
   }
 
+  // Tải TOÀN BỘ đơn (tự phân trang) — trước đây chỉ lấy 500 đơn mới nhất nên
+  // đơn cũ rơi khỏi danh sách, số đơn và tổng tiền bị hụt dần.
   async function load() {
     setLoading(true);
     try {
-      const data = await SaleOrder.list({ sort: "-id", limit: 500 });
-      setOrders(sortNewestFirst(data));
+      const all = await SaleOrder.listAll({ sort: "-id" });
+      setOrders(sortNewestFirst(all));
     } catch(e) { console.error(e); }
     setLoading(false);
   }
