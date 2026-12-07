@@ -61,6 +61,15 @@ function classify(mtype, qty) {
   return "other_" + dir;
 }
 
+// Ngày phát sinh của thẻ kho: chấp nhận nhiều tên field, thiếu thì trả "—" thay vì Invalid Date
+function histDateRaw(h) {
+  return h?.created_date || h?.created || h?.movement_date || h?.date || h?.created_at || "";
+}
+function fmtHistDate(h) {
+  const d = new Date(histDateRaw(h));
+  return isNaN(d.getTime()) ? "—" : d.toLocaleDateString("vi-VN");
+}
+
 export default function StockReportNXT({ user }) {
   const { can: canPerm } = usePermission();
   const canExportNXT = !!canPerm("stock_card","export");
@@ -81,6 +90,10 @@ export default function StockReportNXT({ user }) {
   const [summary, setSummary]         = useState({ in:0, out:0, stock:0 });
   const [loading, setLoading]         = useState(true);
   const [search, setSearch]           = useState("");
+  // Sắp xếp: bấm tiêu đề cột để sắp tăng/giảm
+  const [sortKey, setSortKey] = useState("");   // "" | name | sku | <qty key> | stock_now | price
+  const [sortDir, setSortDir] = useState("asc"); // asc | desc
+  const [histSort, setHistSort] = useState({ key:"date", dir:"desc" });
   const [kind, setKind]               = useState("all"); // all | sale | transfer | other
   const [selectedItem,  setSelectedItem]  = useState(null);
   const [itemHistory,   setItemHistory]   = useState([]);
@@ -245,11 +258,32 @@ export default function StockReportNXT({ user }) {
   });
 
   const MAX_ROWS = 400;
-  const allDisplayed = kindRows.filter(r =>
+  const filteredRows = kindRows.filter(r =>
     !search ||
     r.name.toLowerCase().includes(search.toLowerCase()) ||
     r.sku.toLowerCase().includes(search.toLowerCase())
   );
+
+  // Bấm tiêu đề cột: cùng cột thì đổi chiều, cột khác thì bắt đầu tăng dần
+  function toggleSort(key) {
+    if (!key) return;
+    if (sortKey === key) setSortDir(d => (d === "asc" ? "desc" : "asc"));
+    else { setSortKey(key); setSortDir("asc"); }
+  }
+
+  const allDisplayed = [...filteredRows].sort((a, b) => {
+    if (!sortKey) return 0;
+    let av, bv;
+    if (sortKey === "name" || sortKey === "sku") {
+      av = (a[sortKey] || "").toString().toLowerCase();
+      bv = (b[sortKey] || "").toString().toLowerCase();
+      const c = av.localeCompare(bv, "vi");
+      return sortDir === "asc" ? c : -c;
+    }
+    av = Number(a[sortKey]) || 0;
+    bv = Number(b[sortKey]) || 0;
+    return sortDir === "asc" ? av - bv : bv - av;
+  });
   const displayed = allDisplayed.slice(0, MAX_ROWS);
 
   // Cột số lượng thay đổi theo bộ lọc phân loại
@@ -379,17 +413,31 @@ export default function StockReportNXT({ user }) {
             <thead>
               <tr style={{ background:"#f8fafc" }}>
                 {[
-                  ["SKU","left"],["Tên hàng","left"],["ĐV","center"],
-                  ...qtyCols.map(c => [c.label,"right"]),
-                  ["Tồn hiện tại","right"],
-                  ["Đơn giá","right"],["Thẻ kho","center"],
-                ].map(([h, align]) => (
-                  <th key={h} style={{ padding:"10px 12px", textAlign:align,
-                    fontWeight:700, color:"#374151", borderBottom:"1px solid #e5e7eb",
-                    whiteSpace:"nowrap" }}>
-                    {h}
-                  </th>
-                ))}
+                  { label:"SKU",        align:"left",  key:"sku" },
+                  { label:"Tên hàng",   align:"left",  key:"name" },
+                  { label:"ĐV",         align:"center",key:"" },
+                  ...qtyCols.map(c => ({ label:c.label, align:"right", key:c.key })),
+                  { label:"Tồn hiện tại", align:"right", key:"stock_now" },
+                  { label:"Đơn giá",    align:"right", key:"price" },
+                  { label:"Thẻ kho",    align:"center",key:"" },
+                ].map(({ label, align, key }) => {
+                  const active = key && sortKey === key;
+                  return (
+                    <th key={label} onClick={() => toggleSort(key)}
+                      title={key ? "Bấm để sắp xếp" : undefined}
+                      style={{ padding:"10px 12px", textAlign:align,
+                        fontWeight:700, color: active ? "#4f46e5" : "#374151",
+                        borderBottom:"1px solid #e5e7eb", whiteSpace:"nowrap",
+                        cursor: key ? "pointer" : "default", userSelect:"none" }}>
+                      {label}
+                      {key && (
+                        <span style={{ marginLeft:4, fontSize:11, color: active ? "#4f46e5" : "#cbd5e1" }}>
+                          {active ? (sortDir === "asc" ? "▲" : "▼") : "⇅"}
+                        </span>
+                      )}
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody>
@@ -491,18 +539,57 @@ export default function StockReportNXT({ user }) {
                 <table style={{ width:"100%", borderCollapse:"collapse", fontSize:13 }}>
                   <thead>
                     <tr style={{ background:"#f3f4f6" }}>
-                      <th style={{ padding:"8px 10px", textAlign:"left" }}>Ngày</th>
-                      <th style={{ padding:"8px 10px", textAlign:"left" }}>Loại</th>
-                      <th style={{ padding:"8px 10px", textAlign:"left" }}>Ghi chú</th>
-                      <th style={{ padding:"8px 10px", textAlign:"right" }}>SL thay đổi</th>
-                      <th style={{ padding:"8px 10px", textAlign:"right" }}>Tồn sau</th>
+                      {[
+                        { label:"Ngày",        key:"date",       align:"left"  },
+                        { label:"Loại",        key:"type",       align:"left"  },
+                        { label:"Ghi chú",     key:"",           align:"left"  },
+                        { label:"SL thay đổi", key:"qty_change", align:"right" },
+                        { label:"Tồn sau",     key:"stock_after",align:"right" },
+                      ].map(({ label, key, align }) => {
+                        const active = key && histSort.key === key;
+                        return (
+                          <th key={label} onClick={() => {
+                              if (!key) return;
+                              setHistSort(h => h.key === key
+                                ? { key, dir: h.dir === "asc" ? "desc" : "asc" }
+                                : { key, dir: key === "date" ? "desc" : "asc" });
+                            }}
+                            style={{ padding:"8px 10px", textAlign:align, cursor: key ? "pointer" : "default",
+                              userSelect:"none", color: active ? "#4f46e5" : undefined, whiteSpace:"nowrap" }}>
+                            {label}
+                            {key && (
+                              <span style={{ marginLeft:4, fontSize:10, color: active ? "#4f46e5" : "#cbd5e1" }}>
+                                {active ? (histSort.dir === "asc" ? "▲" : "▼") : "⇅"}
+                              </span>
+                            )}
+                          </th>
+                        );
+                      })}
                     </tr>
                   </thead>
                   <tbody>
-                    {itemHistory.map(h => (
+                    {[...itemHistory].sort((a, b) => {
+                      const { key, dir } = histSort;
+                      const mul = dir === "asc" ? 1 : -1;
+                      if (key === "date") {
+                        const av = new Date(histDateRaw(a)).getTime() || 0;
+                        const bv = new Date(histDateRaw(b)).getTime() || 0;
+                        return (av - bv) * mul;
+                      }
+                      if (key === "type") {
+                        return String(a.movement_type || "").localeCompare(String(b.movement_type || "")) * mul;
+                      }
+                      if (key === "qty_change") {
+                        return ((Number(a.qty_change) || 0) - (Number(b.qty_change) || 0)) * mul;
+                      }
+                      if (key === "stock_after") {
+                        return ((Number(a.qty_after ?? a.stock_after) || 0) - (Number(b.qty_after ?? b.stock_after) || 0)) * mul;
+                      }
+                      return 0;
+                    }).map(h => (
                       <tr key={h.id} style={{ borderBottom:"1px solid #f3f4f6" }}>
                         <td style={{ padding:"8px 10px" }}>
-                          {new Date(h.created_date||h.created).toLocaleDateString("vi-VN")}
+                          {fmtHistDate(h)}
                         </td>
                         <td style={{ padding:"8px 10px" }}>
                           {(() => {
