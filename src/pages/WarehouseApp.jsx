@@ -705,6 +705,7 @@ function WarehouseImport({ user }) {
   const [impPayMethod,setImpPayMethod]    = React.useState("cash");
   const [note, setNote]                   = React.useState("");
   const [items, setItems]                 = React.useState([]);
+  const [openItem, setOpenItem]           = React.useState(null); // dòng đang mở chi tiết
   useUnsaved("wh_import", !!showForm && (items?.length || 0) > 0,
     "Phiếu nhập kho đang tạo (chưa lưu)");
   const [saving, setSaving]               = React.useState(false);
@@ -950,11 +951,17 @@ function WarehouseImport({ user }) {
   function showToast(msg){ setToast(msg); setTimeout(()=>setToast(""),3500); }
 
   function addItem() {
+    const id = Date.now();
     setItems(prev=>[...prev, {
-      id:Date.now(), name:"", sku:"", serial_imei:"", qr_code:"",
+      id, name:"", sku:"", serial_imei:"", qr_code:"",
       qty:1, unit_price:0, condition:"new",
       photos:[], videos:[], note:"",
     }]);
+    setOpenItem(id); // mở sẵn chi tiết dòng vừa thêm
+    setTimeout(() => {
+      document.querySelector(`[data-item-id="${id}"]`)?.scrollIntoView({ behavior:"smooth", block:"center" });
+    }, 80);
+    return id;
   }
 
   function updateItem(id, field, val, part=null) {
@@ -1717,147 +1724,204 @@ function WarehouseImport({ user }) {
                 </div>
               )}
 
-              {items.map((it,idx) => (
-                  <div key={it.id} style={{ background:"#f9fafb", borderRadius:14, padding:"12px 14px", marginBottom:12, border:"1.5px solid #e5e7eb" }}>
-                    {/* Header item */}
-                    <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:10 }}>
-                      <div style={{ fontWeight:800, fontSize:13, color:"#374151" }}>Mặt hàng #{idx+1}</div>
-                      <button onClick={()=>removeItem(it.id)}
-                        style={{ background:"#fff1f2", border:"none", color:"#dc2626", width:28, height:28, borderRadius:8, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center" }}>
-                        <span className="material-icons" style={{fontSize:16}}>delete</span>
+              {items.map((it,idx) => {
+                const opened = openItem === it.id;
+                const condLabel = { new:"Mới", refurb:"Tân trang", used:"Đã qua SD" }[it.condition] || "Mới";
+                const lineTotal = (Number(it.qty)||0) * (Number(it.unit_price)||0);
+                const mediaCount = (it.photos?.length||0) + (it.videos?.length||0);
+                return (
+                  <div key={it.id} data-item-id={it.id}
+                    style={{ background:"#fff", borderRadius:12, marginBottom:8,
+                      border:`1.5px solid ${opened ? "#c4b5fd" : "#e5e7eb"}`, overflow:"hidden" }}>
+
+                    {/* ── Dòng chính: tên · SL · giá · xoá ── */}
+                    <div style={{ display:"flex", alignItems:"center", gap:6, padding:"8px 8px 8px 6px" }}>
+                      <div style={{ width:20, textAlign:"center", fontSize:12, fontWeight:800, color:"#9ca3af", flexShrink:0 }}>
+                        {idx+1}
+                      </div>
+                      <div style={{ flex:1, minWidth:0 }}>
+                        <PartNameInput
+                          value={it.name}
+                          parts={allParts}
+                          placeholder="Tên hàng *"
+                          onChange={(name, part) => updateItem(it.id, "name", name, part)}
+                          style={{ marginBottom:0 }}
+                        />
+                      </div>
+                      <input type="number" min="1" value={it.qty} title="Số lượng"
+                        onChange={e=>updateItem(it.id,"qty",+e.target.value)}
+                        style={{ width:46, height:38, borderRadius:8, border:"1.5px solid #e5e7eb", padding:"0 6px",
+                          fontSize:13, outline:"none", boxSizing:"border-box", textAlign:"center", flexShrink:0 }}/>
+                      <input type="number" min="0" value={it.unit_price} title="Giá nhập (đ)"
+                        onChange={e=>updateItem(it.id,"unit_price",+e.target.value)}
+                        style={{ width:82, height:38, borderRadius:8, border:"1.5px solid #e5e7eb", padding:"0 8px",
+                          fontSize:13, outline:"none", boxSizing:"border-box", textAlign:"right", flexShrink:0 }}/>
+                      <button onClick={()=>setOpenItem(opened ? null : it.id)} title={opened ? "Thu gọn" : "Chi tiết"}
+                        style={{ width:30, height:38, borderRadius:8, border:"1.5px solid #e5e7eb", background:"#f9fafb",
+                          color:"#6b7280", cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
+                        <span className="material-icons" style={{fontSize:18}}>{opened ? "expand_less" : "expand_more"}</span>
+                      </button>
+                      <button onClick={()=>removeItem(it.id)} title="Xoá dòng"
+                        style={{ width:30, height:38, borderRadius:8, border:"none", background:"#fff1f2", color:"#dc2626",
+                          cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
+                        <span className="material-icons" style={{fontSize:17}}>delete</span>
                       </button>
                     </div>
 
-                    {/* Tên hàng */}
-                    <PartNameInput
-                      value={it.name}
-                      parts={allParts}
-                      placeholder="Tên hàng *"
-                      onChange={(name, part) => updateItem(it.id, "name", name, part)}
-                      style={{ marginBottom:8 }}
-                    />
-
-                    {/* SKU + Serial/IMEI với nút quét */}
-                    <div style={{ display:"flex", gap:8, marginBottom:8 }}>
-                      <input value={it.sku} onChange={e=>updateItem(it.id,"sku",e.target.value)} placeholder="SKU / Mã SP"
-                        style={{ flex:1, height:38, borderRadius:8, border:"1.5px solid #e5e7eb", padding:"0 10px", fontSize:13, outline:"none", boxSizing:"border-box" }}/>
-                    </div>
-
-                    {/* IMEI / Serial */}
-                    {importType==="device" && (
-                      <div style={{ marginBottom:8 }}>
-                        <div style={{ fontSize:11, color:"#6b7280", marginBottom:4 }}>IMEI / Serial *</div>
-                        <div style={{ display:"flex", gap:6 }}>
-                          <input value={it.serial_imei} onChange={e=>updateItem(it.id,"serial_imei",e.target.value)}
-                            placeholder="Nhập hoặc quét IMEI..."
-                            style={{ flex:1, height:38, borderRadius:8, border:"1.5px solid #c4b5fd", padding:"0 10px", fontSize:13, outline:"none", boxSizing:"border-box" }}/>
-                          <button onClick={()=>setImeiScanFor(it.id)}
-                            style={{ width:42, height:38, borderRadius:8, border:"1.5px solid #7c3aed", background:"#f5f3ff", color:"#7c3aed", cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
-                            <span className="material-icons" style={{fontSize:20}}>qr_code_scanner</span>
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                    {importType!=="device" && (
-                      <div style={{ marginBottom:8 }}>
-                        <div style={{ fontSize:11, color:"#6b7280", marginBottom:4 }}>IMEI / Serial (tuỳ chọn)</div>
-                        <input value={it.serial_imei} onChange={e=>updateItem(it.id,"serial_imei",e.target.value)}
-                          placeholder="Nhập mã serial nếu có..."
-                          style={{ width:"100%", height:38, borderRadius:8, border:"1.5px solid #e5e7eb", padding:"0 10px", fontSize:13, outline:"none", boxSizing:"border-box" }}/>
+                    {/* ── Dòng tóm tắt khi thu gọn ── */}
+                    {!opened && (
+                      <div style={{ padding:"0 10px 8px 34px", fontSize:11, color:"#9ca3af",
+                        display:"flex", gap:10, flexWrap:"wrap", lineHeight:1.5 }}>
+                        <span>SKU: {it.sku || "—"}</span>
+                        {importType==="device" && <span>Serial: {it.serial_imei || "—"}</span>}
+                        <span>TT: {condLabel}</span>
+                        <span style={{ color: lineTotal>0 ? "#7c3aed" : "#c4c4c4", fontWeight:700 }}>
+                          {lineTotal.toLocaleString("vi-VN")}đ
+                        </span>
+                        {mediaCount>0 && <span>📸 {mediaCount}</span>}
+                        {it.note && <span style={{maxWidth:140, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>📝 {it.note}</span>}
                       </div>
                     )}
 
-                    {/* QR Code — mục riêng, có nút scan */}
-                    <div style={{ marginBottom:8 }}>
-                      <div style={{ fontSize:11, color:"#6b7280", marginBottom:4 }}>
-                        <span className="material-icons" style={{fontSize:12,verticalAlign:"middle",marginRight:3}}>qr_code_2</span>
-                        Mã QR Code (tuỳ chọn)
-                      </div>
-                      <div style={{ display:"flex", gap:6 }}>
-                        <input value={it.qr_code} onChange={e=>updateItem(it.id,"qr_code",e.target.value)}
-                          placeholder="Nhập hoặc quét QR Code sản phẩm..."
-                          style={{ flex:1, height:38, borderRadius:8, border:"1.5px solid #a7f3d0", padding:"0 10px", fontSize:13, outline:"none", boxSizing:"border-box" }}/>
-                        <button onClick={()=>startScan(it.id, "qr_code")}
-                          style={{ width:42, height:38, borderRadius:8, border:"1.5px solid #059669", background:"#f0fdf4", color:"#059669", cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
-                          <span className="material-icons" style={{fontSize:20}}>qr_code_scanner</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Số lượng + Giá */}
-                    <div style={{ display:"flex", gap:8, marginBottom:8 }}>
-                      <div style={{ flex:1 }}>
-                        <div style={{ fontSize:11, color:"#6b7280", marginBottom:4 }}>Số lượng</div>
-                        <input type="number" min="1" value={it.qty} onChange={e=>updateItem(it.id,"qty",+e.target.value)}
-                          style={{ width:"100%", height:38, borderRadius:8, border:"1.5px solid #e5e7eb", padding:"0 10px", fontSize:13, outline:"none", boxSizing:"border-box" }}/>
-                      </div>
-                      <div style={{ flex:1 }}>
-                        <div style={{ fontSize:11, color:"#6b7280", marginBottom:4 }}>Giá nhập (đ)</div>
-                        <input type="number" min="0" value={it.unit_price} onChange={e=>updateItem(it.id,"unit_price",+e.target.value)}
-                          style={{ width:"100%", height:38, borderRadius:8, border:"1.5px solid #e5e7eb", padding:"0 10px", fontSize:13, outline:"none", boxSizing:"border-box" }}/>
-                      </div>
-                    </div>
-
-                    {/* Tình trạng */}
-                    <div style={{ marginBottom:10 }}>
-                      <div style={{ fontSize:11, color:"#6b7280", marginBottom:4 }}>Tình trạng</div>
-                      <div style={{ display:"flex", gap:6 }}>
-                        {[{v:"new",l:"Mới"},{v:"refurb",l:"Tân trang"},{v:"used",l:"Đã qua SD"}].map(c=>(
-                          <button key={c.v} onClick={()=>updateItem(it.id,"condition",c.v)}
-                            style={{ flex:1, padding:"6px 4px", borderRadius:8, border:`1.5px solid ${it.condition===c.v?"#7c3aed":"#e5e7eb"}`, background:it.condition===c.v?"#f5f3ff":"#fff", fontWeight:700, fontSize:11, cursor:"pointer", color:it.condition===c.v?"#7c3aed":"#6b7280" }}>
-                            {c.l}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Ảnh / Video — cho TẤT CẢ loại hàng */}
-                    <div style={{ marginBottom:8 }}>
-                      <div style={{ fontSize:11, color:"#6b7280", marginBottom:6 }}>📸 Ảnh / Video xác nhận hàng</div>
-                      <input id={"media-"+it.id} type="file" accept="image/*,video/*" multiple capture="environment"
-                        style={{display:"none"}} onChange={e=>{ handleItemMedia(it.id, e.target.files); e.target.value=""; }}/>
-                      <button onClick={()=>document.getElementById("media-"+it.id)?.click()}
-                        style={{ height:36, padding:"0 12px", borderRadius:8, border:"1.5px solid #6ee7b7", background:"#fff", color:"#059669", fontWeight:700, fontSize:12, cursor:"pointer", display:"flex", alignItems:"center", gap:6, marginBottom:8 }}>
-                        <span className="material-icons" style={{fontSize:16}}>add_a_photo</span>Chụp ảnh / Quay video
-                      </button>
-                      {/* Preview media */}
-                      {(it.photos.length>0 || it.videos.length>0) && (
-                        <div style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
-                          {it.photos.map((m,i)=>(
-                            <div key={"p"+i} style={{position:"relative"}}>
-                              <img src={m.url} style={{width:56,height:56,borderRadius:8,objectFit:"cover",border:"1.5px solid #6ee7b7"}} alt=""/>
-                              <button onClick={()=>removeMedia(it.id,"photos",i)}
-                                style={{position:"absolute",top:-4,right:-4,width:18,height:18,borderRadius:"50%",background:"#ef4444",border:"none",color:"#fff",fontSize:10,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>✕</button>
-                            </div>
-                          ))}
-                          {it.videos.map((m,i)=>(
-                            <div key={"v"+i} style={{position:"relative"}}>
-                              <video src={m.url} style={{width:56,height:56,borderRadius:8,objectFit:"cover",border:"1.5px solid #a78bfa"}}/>
-                              <div style={{position:"absolute",inset:0,display:"flex",alignItems:"center",justifyContent:"center",background:"rgba(0,0,0,.3)",borderRadius:8}}>
-                                <span className="material-icons" style={{fontSize:20,color:"#fff"}}>play_circle</span>
-                              </div>
-                              <button onClick={()=>removeMedia(it.id,"videos",i)}
-                                style={{position:"absolute",top:-4,right:-4,width:18,height:18,borderRadius:"50%",background:"#ef4444",border:"none",color:"#fff",fontSize:10,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>✕</button>
-                            </div>
-                          ))}
+                    {/* ── Chi tiết mở rộng ── */}
+                    {opened && (
+                      <div style={{ padding:"0 12px 12px 34px" }}>
+                        {/* SKU */}
+                        <div style={{ display:"flex", gap:8, marginBottom:8 }}>
+                          <input value={it.sku} onChange={e=>updateItem(it.id,"sku",e.target.value)} placeholder="SKU / Mã SP"
+                            style={{ flex:1, height:38, borderRadius:8, border:"1.5px solid #e5e7eb", padding:"0 10px", fontSize:13, outline:"none", boxSizing:"border-box" }}/>
                         </div>
-                      )}
-                    </div>
 
-                    {/* Ghi chú riêng từng item */}
-                    <input value={it.note||""} onChange={e=>updateItem(it.id,"note",e.target.value)}
-                      placeholder="Ghi chú mặt hàng (tuỳ chọn)..."
-                      style={{ width:"100%", height:34, borderRadius:8, border:"1.5px solid #e5e7eb", padding:"0 10px", fontSize:12, outline:"none", boxSizing:"border-box" }}/>
+                        {/* IMEI / Serial */}
+                        {importType==="device" ? (
+                          <div style={{ marginBottom:8 }}>
+                            <div style={{ fontSize:11, color:"#6b7280", marginBottom:4 }}>IMEI / Serial *</div>
+                            <div style={{ display:"flex", gap:6 }}>
+                              <input value={it.serial_imei} onChange={e=>updateItem(it.id,"serial_imei",e.target.value)}
+                                placeholder="Nhập hoặc quét IMEI..."
+                                style={{ flex:1, height:38, borderRadius:8, border:"1.5px solid #c4b5fd", padding:"0 10px", fontSize:13, outline:"none", boxSizing:"border-box" }}/>
+                              <button onClick={()=>setImeiScanFor(it.id)}
+                                style={{ width:42, height:38, borderRadius:8, border:"1.5px solid #7c3aed", background:"#f5f3ff", color:"#7c3aed", cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center" }}>
+                                <span className="material-icons" style={{fontSize:20}}>qr_code_scanner</span>
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div style={{ marginBottom:8 }}>
+                            <div style={{ fontSize:11, color:"#6b7280", marginBottom:4 }}>IMEI / Serial (tuỳ chọn)</div>
+                            <input value={it.serial_imei} onChange={e=>updateItem(it.id,"serial_imei",e.target.value)}
+                              placeholder="Nhập mã serial nếu có..."
+                              style={{ width:"100%", height:38, borderRadius:8, border:"1.5px solid #e5e7eb", padding:"0 10px", fontSize:13, outline:"none", boxSizing:"border-box" }}/>
+                          </div>
+                        )}
 
-                    {/* Hint cho máy móc */}
-                    {importType==="device" && it.serial_imei && (
-                      <div style={{ marginTop:8, fontSize:11, color:"#059669", background:"#f0fdf4", borderRadius:8, padding:"6px 10px", display:"flex", alignItems:"center", gap:6 }}>
-                        <span className="material-icons" style={{fontSize:14}}>inventory_2</span>
-                        Máy này sẽ được đánh dấu "Hàng trong kho - Chưa bán"
+                        {/* QR Code */}
+                        <div style={{ marginBottom:8 }}>
+                          <div style={{ fontSize:11, color:"#6b7280", marginBottom:4 }}>
+                            <span className="material-icons" style={{fontSize:12,verticalAlign:"middle",marginRight:3}}>qr_code_2</span>
+                            Mã QR Code (tuỳ chọn)
+                          </div>
+                          <div style={{ display:"flex", gap:6 }}>
+                            <input value={it.qr_code} onChange={e=>updateItem(it.id,"qr_code",e.target.value)}
+                              placeholder="Nhập hoặc quét QR Code sản phẩm..."
+                              style={{ flex:1, height:38, borderRadius:8, border:"1.5px solid #a7f3d0", padding:"0 10px", fontSize:13, outline:"none", boxSizing:"border-box" }}/>
+                            <button onClick={()=>startScan(it.id, "qr_code")}
+                              style={{ width:42, height:38, borderRadius:8, border:"1.5px solid #059669", background:"#f0fdf4", color:"#059669", cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center" }}>
+                              <span className="material-icons" style={{fontSize:20}}>qr_code_scanner</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Số lượng + Giá (bản đầy đủ có nhãn) */}
+                        <div style={{ display:"flex", gap:8, marginBottom:8 }}>
+                          <div style={{ flex:1 }}>
+                            <div style={{ fontSize:11, color:"#6b7280", marginBottom:4 }}>Số lượng</div>
+                            <input type="number" min="1" value={it.qty} onChange={e=>updateItem(it.id,"qty",+e.target.value)}
+                              style={{ width:"100%", height:38, borderRadius:8, border:"1.5px solid #e5e7eb", padding:"0 10px", fontSize:13, outline:"none", boxSizing:"border-box" }}/>
+                          </div>
+                          <div style={{ flex:1 }}>
+                            <div style={{ fontSize:11, color:"#6b7280", marginBottom:4 }}>Giá nhập (đ)</div>
+                            <input type="number" min="0" value={it.unit_price} onChange={e=>updateItem(it.id,"unit_price",+e.target.value)}
+                              style={{ width:"100%", height:38, borderRadius:8, border:"1.5px solid #e5e7eb", padding:"0 10px", fontSize:13, outline:"none", boxSizing:"border-box" }}/>
+                          </div>
+                          <div style={{ flex:1 }}>
+                            <div style={{ fontSize:11, color:"#6b7280", marginBottom:4 }}>Thành tiền</div>
+                            <div style={{ height:38, display:"flex", alignItems:"center", fontWeight:800, fontSize:13, color:"#7c3aed" }}>
+                              {lineTotal.toLocaleString("vi-VN")}đ
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Tình trạng */}
+                        <div style={{ marginBottom:10 }}>
+                          <div style={{ fontSize:11, color:"#6b7280", marginBottom:4 }}>Tình trạng</div>
+                          <div style={{ display:"flex", gap:6 }}>
+                            {[{v:"new",l:"Mới"},{v:"refurb",l:"Tân trang"},{v:"used",l:"Đã qua SD"}].map(c=>(
+                              <button key={c.v} onClick={()=>updateItem(it.id,"condition",c.v)}
+                                style={{ flex:1, padding:"6px 4px", borderRadius:8, border:`1.5px solid ${it.condition===c.v?"#7c3aed":"#e5e7eb"}`, background:it.condition===c.v?"#f5f3ff":"#fff", fontWeight:700, fontSize:12, color:it.condition===c.v?"#6d28d9":"#6b7280", cursor:"pointer" }}>
+                                {c.l}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Ảnh / Video */}
+                        <div style={{ marginBottom:8 }}>
+                          <div style={{ fontSize:11, color:"#6b7280", marginBottom:6 }}>📸 Ảnh / Video xác nhận hàng</div>
+                          <input id={"media-"+it.id} type="file" accept="image/*,video/*" multiple capture="environment"
+                            style={{display:"none"}} onChange={e=>{ handleItemMedia(it.id, e.target.files); e.target.value=""; }}/>
+                          <button onClick={()=>document.getElementById("media-"+it.id)?.click()}
+                            style={{ height:36, padding:"0 12px", borderRadius:8, border:"1.5px solid #6ee7b7", background:"#fff", color:"#059669", fontWeight:700, fontSize:12, cursor:"pointer", display:"flex", alignItems:"center", gap:4 }}>
+                            <span className="material-icons" style={{fontSize:16}}>add_a_photo</span>Chụp ảnh / Quay video
+                          </button>
+                          {(it.photos.length>0 || it.videos.length>0) && (
+                            <div style={{ display:"flex", gap:6, flexWrap:"wrap", marginTop:6 }}>
+                              {it.photos.map((m,i)=>(
+                                <div key={"p"+i} style={{position:"relative"}}>
+                                  <img src={m.url} style={{width:56,height:56,borderRadius:8,objectFit:"cover",border:"1.5px solid #6ee7b7"}} alt=""/>
+                                  <button onClick={()=>removeMedia(it.id,"photos",i)}
+                                    style={{position:"absolute",top:-4,right:-4,width:18,height:18,borderRadius:"50%",background:"#ef4444",border:"none",color:"#fff",fontSize:11,cursor:"pointer",lineHeight:1}}>✕</button>
+                                </div>
+                              ))}
+                              {it.videos.map((m,i)=>(
+                                <div key={"v"+i} style={{position:"relative"}}>
+                                  <video src={m.url} style={{width:56,height:56,borderRadius:8,objectFit:"cover",border:"1.5px solid #a78bfa"}}/>
+                                  <div style={{position:"absolute",inset:0,display:"flex",alignItems:"center",justifyContent:"center",background:"rgba(0,0,0,.25)",borderRadius:8}}>
+                                    <span className="material-icons" style={{fontSize:20,color:"#fff"}}>play_circle</span>
+                                  </div>
+                                  <button onClick={()=>removeMedia(it.id,"videos",i)}
+                                    style={{position:"absolute",top:-4,right:-4,width:18,height:18,borderRadius:"50%",background:"#ef4444",border:"none",color:"#fff",fontSize:11,cursor:"pointer",lineHeight:1}}>✕</button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Ghi chú riêng từng item */}
+                        <input value={it.note||""} onChange={e=>updateItem(it.id,"note",e.target.value)}
+                          placeholder="Ghi chú mặt hàng (tuỳ chọn)..."
+                          style={{ width:"100%", height:34, borderRadius:8, border:"1.5px solid #e5e7eb", padding:"0 10px", fontSize:12, outline:"none", boxSizing:"border-box" }}/>
+
+                        {importType==="device" && it.serial_imei && (
+                          <div style={{ marginTop:8, fontSize:11, color:"#059669", background:"#f0fdf4", borderRadius:8, padding:"6px 10px", display:"flex", alignItems:"center", gap:5 }}>
+                            <span className="material-icons" style={{fontSize:14}}>inventory_2</span>
+                            Máy này sẽ được đánh dấu "Hàng trong kho - Chưa bán"
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
-              ))}
+                );
+              })}
+
+              {/* Nút thêm hàng — nằm ngay dưới danh sách, không phải lướt lên */}
+              <button onClick={addItem}
+                style={{ width:"100%", height:44, borderRadius:12, border:"1.5px dashed #c4b5fd", background:"#faf5ff",
+                  color:"#6d28d9", fontWeight:800, fontSize:13.5, cursor:"pointer", marginBottom:14,
+                  display:"flex", alignItems:"center", justifyContent:"center", gap:6 }}>
+                <span className="material-icons" style={{fontSize:20}}>add_circle</span>
+                Thêm hàng
+              </button>
 
               {/* Thông tin vận đơn (tuỳ chọn) */}
               <div style={{ marginBottom:14, padding:"12px 14px", background:"#f0f9ff", borderRadius:12, border:"1.5px solid #bae6fd" }}>
@@ -1878,8 +1942,17 @@ function WarehouseImport({ user }) {
                 style={{ width:"100%", minHeight:60, borderRadius:10, border:"1.5px solid #e5e7eb", padding:"8px 12px", fontSize:13, outline:"none", resize:"vertical", boxSizing:"border-box", marginTop:8 }}/>
             </div>
 
-            {/* Save button */}
-            <div style={{ padding:"12px 16px 24px", borderTop:"1.5px solid #e5e7eb", flexShrink:0 }}>
+            {/* Tổng nhanh + Save */}
+            <div style={{ padding:"10px 16px 24px", borderTop:"1.5px solid #e5e7eb", flexShrink:0, background:"#fff" }}>
+              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:10, fontSize:13 }}>
+                <div style={{ color:"#6b7280" }}>
+                  <b style={{ color:"#1e1b4b" }}>{items.length}</b> mặt hàng ·{" "}
+                  <b style={{ color:"#1e1b4b" }}>{items.reduce((t2,it)=>t2+(Number(it.qty)||0),0)}</b> cái
+                </div>
+                <div style={{ fontWeight:900, fontSize:15, color:"#7c3aed" }}>
+                  {items.reduce((t2,it)=>t2+((Number(it.qty)||0)*(Number(it.unit_price)||0)),0).toLocaleString("vi-VN")}đ
+                </div>
+              </div>
               <button onClick={handleSave} disabled={saving}
                 style={{ width:"100%", height:50, borderRadius:14, border:"none", background:saving?"#9ca3af":"linear-gradient(135deg,#7c3aed,#6d28d9)", color:"#fff", fontWeight:900, fontSize:16, cursor:saving?"not-allowed":"pointer", display:"flex", alignItems:"center", justifyContent:"center", gap:8 }}>
                 <span className="material-icons" style={{fontSize:22}}>save</span>
