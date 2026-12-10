@@ -70,6 +70,31 @@ function fmtHistDate(h) {
   return isNaN(d.getTime()) ? "—" : d.toLocaleDateString("vi-VN");
 }
 
+/** Mã chứng từ của 1 phát sinh kho: ưu tiên ref_code, không có thì tìm trong ghi chú */
+function mvRefCode(mv) {
+  const direct = mv?.ref_code || "";
+  if (direct) return direct;
+  const txt = `${mv?.note || ""} ${mv?.reason || ""} ${mv?.description || ""}`;
+  const m = txt.match(/\b(BL|DT|PN|PX|SC|SR|BD)-\d{4,6}-\d{1,6}\b/i);
+  return m ? m[0] : "";
+}
+
+/** Trang đích để mở chi tiết chứng từ theo tiền tố mã */
+function refTargetPage(code) {
+  const c = String(code || "").toUpperCase();
+  if (c.startsWith("BL-")) return "sale_history"; // đơn bán lẻ
+  if (c.startsWith("DT-")) return "rma";          // đổi trả
+  if (c.startsWith("PN-")) return "wh_import";    // phiếu nhập
+  if (c.startsWith("PX-")) return "wh_export";    // phiếu xuất
+  return "tasks";                                 // đơn sửa chữa / khác
+}
+
+function openRef(code) {
+  if (!code) return;
+  const url = `${window.location.origin}${window.location.pathname}?p=${refTargetPage(code)}&o=${encodeURIComponent(code)}`;
+  window.open(url, "_blank", "noopener");
+}
+
 export default function StockReportNXT({ user }) {
   const { can: canPerm } = usePermission();
   const canExportNXT = !!canPerm("stock_card","export");
@@ -204,10 +229,9 @@ export default function StockReportNXT({ user }) {
     setItemHistory([]);
     setHistLoading(true);
     try {
-      const hist = await StockMovement.list({
+      const hist = await StockMovement.listAll({
         filter: `part_id="${item.part_id||item.spare_part_id||item.id}"${item.sku && item.sku !== "—" ? ` || sku="${item.sku}"` : ""}`,
         sort: "-id",
-        limit: 200,
       });
       const list = (hist || []).filter(mv => {
         if (kind === "all") return true;
@@ -527,7 +551,7 @@ export default function StockReportNXT({ user }) {
           display:"flex", alignItems:isPC?"center":"flex-end", justifyContent:"center", padding:isPC?20:0 }}
           onClick={() => setSelectedItem(null)}>
           <div style={{ background:"#fff", borderRadius:isPC?16:"20px 20px 0 0", padding:"20px 16px 32px",
-            width:"100%", maxWidth:560, maxHeight:isPC?"85vh":"80vh", overflowY:"auto", boxShadow:isPC?"0 24px 70px rgba(0,0,0,.3)":"none" }}
+            width:"100%", maxWidth:isPC?760:560, maxHeight:isPC?"85vh":"80vh", overflowY:"auto", boxShadow:isPC?"0 24px 70px rgba(0,0,0,.3)":"none" }}
             onClick={e => e.stopPropagation()}>
             <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:16 }}>
               <div>
@@ -555,6 +579,7 @@ export default function StockReportNXT({ user }) {
                         { label:"Ngày",        key:"date",       align:"left"  },
                         { label:"Loại",        key:"type",       align:"left"  },
                         { label:"Ghi chú",     key:"",           align:"left"  },
+                        { label:"Đơn",         key:"",           align:"left"  },
                         { label:"SL thay đổi", key:"qty_change", align:"right" },
                         { label:"Tồn sau",     key:"stock_after",align:"right" },
                       ].map(({ label, key, align }) => {
@@ -615,6 +640,22 @@ export default function StockReportNXT({ user }) {
                           })()}
                         </td>
                         <td style={{ padding:"8px 10px", color:"#6b7280" }}>{h.note || h.reason || "—"}</td>
+                        <td style={{ padding:"8px 10px", whiteSpace:"nowrap" }}>
+                          {(() => {
+                            const code = mvRefCode(h);
+                            if (!code) return <span style={{ color:"#d1d5db" }}>—</span>;
+                            return (
+                              <button onClick={() => openRef(code)} title="Mở chi tiết chứng từ"
+                                style={{ display:"inline-flex", alignItems:"center", gap:3, padding:"2px 8px",
+                                  borderRadius:12, border:"1px solid #c7d2fe", background:"#eef2ff",
+                                  color:"#4338ca", fontWeight:700, fontSize:11.5, cursor:"pointer",
+                                  fontFamily:"monospace" }}>
+                                {code}
+                                <span className="material-icons" style={{ fontSize:12 }}>open_in_new</span>
+                              </button>
+                            );
+                          })()}
+                        </td>
                         <td style={{ padding:"8px 10px", textAlign:"right", fontWeight:700,
                           color: Number(h.qty_change||0) < 0 ? "#dc2626" : "#059669" }}>
                           {Number(h.qty_change||0) < 0 ? "-" : "+"}{Math.abs(Number(h.qty_change||h.quantity||0))}
