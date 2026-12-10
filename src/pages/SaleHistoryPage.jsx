@@ -4,7 +4,7 @@ import { ViDateInput } from "../components/ViDate.jsx";
 import { SaleOrder, SaleOrderItem, DebtPayment, DebtVoucher, logAction, sortNewestFirst } from "./pb.jsx";
 import { usePermission } from "./PermissionContext.jsx";
 import { printSaleReceiptA5, previewSaleReceipt } from "../utils/printClient.js";
-import * as XLSX from "xlsx";
+import { buildWorkbook, buildConditions } from "../utils/excelExport.js";
 import ExportConfirmModal, { buildExcelResult } from "./ExportConfirm.jsx";
 
 const ReturnFormLazy = lazy(() =>
@@ -459,11 +459,21 @@ export default function SaleHistoryPage({ user, onCollect }) {
     }));
     data.push({ "Mã đơn":"", "Ngày":"", "Khách hàng":"", "SĐT":"", "Thu ngân":"",
       "HT thanh toán":"TỔNG CỘNG", "Trạng thái":"", "Tổng tiền": totalRevenue });
-    const ws = XLSX.utils.json_to_sheet(data);
-    ws["!cols"] = [{ wch:16 },{ wch:17 },{ wch:24 },{ wch:13 },{ wch:16 },{ wch:14 },{ wch:15 },{ wch:13 }];
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Đơn bán hàng");
-    const fileName = `don-ban-hang_${new Date().toISOString().slice(0,10)}.xlsx`;
+    // Xuất Excel có định dạng chuẩn: tiêu đề, thông tin xuất, kẻ viền, tổng cộng
+    const headers = ["Mã đơn","Ngày","Khách hàng","SĐT","Thu ngân","HT thanh toán","Trạng thái","Tổng tiền"];
+    const rows = data.map(o => headers.map(h => o[h]));
+    const { wb, fileName } = buildWorkbook({
+      fileName: `don-ban-hang_${new Date().toISOString().slice(0,10)}`,
+      sheetName: "Đơn bán hàng",
+      title: "DANH SÁCH ĐƠN BÁN HÀNG",
+      conditions: buildConditions(user, [
+        `Số đơn: ${filtered.length}`,
+        `Tổng doanh thu: ${totalRevenue.toLocaleString("vi-VN")}đ`,
+      ]),
+      rows: [headers, ...rows],
+      widths: [16,17,24,13,16,14,15,13],
+      numberCols: [7],
+    });
     setExportDone(buildExcelResult(wb, fileName));
   }
 

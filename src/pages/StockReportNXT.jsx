@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { ViMonthInput } from "../components/ViDate.jsx";
 import { Warehouse, StockLedger, StockMovement, logAction } from "./pb.jsx";
-import * as XLSX from "xlsx";
+import { buildWorkbook, buildConditions } from "../utils/excelExport.js";
 import ExportConfirmModal, { buildExcelResult } from "./ExportConfirm.jsx";
 import { usePermission } from "./PermissionContext.jsx";
 import { HintDot } from "../components/HintSystem.jsx";
@@ -237,11 +237,23 @@ export default function StockReportNXT({ user }) {
       "Tồn hiện tại": displayed.reduce((s2,r) => s2 + (r.stock_now||0), 0),
       "Đơn giá": "",
     });
-    const ws = XLSX.utils.json_to_sheet(data);
-    ws["!cols"] = [{ wch:14 },{ wch:34 },{ wch:16 },{ wch:6 },{ wch:11 },{ wch:11 },{ wch:13 },{ wch:12 }];
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "NXT " + ym);
-    const fileName = `bao-cao-nxt_${ym}_${warehouseId === "all" ? "tat-ca-kho" : whName.replace(/\s+/g,"-").toLowerCase()}.xlsx`;
+    // Xuất Excel có định dạng chuẩn: tiêu đề, điều kiện xuất, kẻ viền, dòng tổng
+    const headers = ["SKU","Tên hàng","Danh mục","ĐV", ...qtyCols.map(c => c.label), "Tồn hiện tại","Đơn giá"];
+    const rows = data.map(r => headers.map(h => r[h]));
+    const { wb, fileName } = buildWorkbook({
+      fileName: `bao-cao-nxt_${ym}_${warehouseId === "all" ? "tat-ca-kho" : whName.replace(/\s+/g,"-").toLowerCase()}`,
+      sheetName: "NXT " + ym,
+      title: "BÁO CÁO NHẬP - XUẤT - TỒN",
+      conditions: buildConditions(user, [
+        `Kỳ báo cáo: ${ym}`,
+        `Kho: ${whName}`,
+        `Bộ lọc: ${kind === "all" ? "Tất cả" : kind === "sale" ? "Bán hàng" : kind === "transfer" ? "Chuyển kho" : "Khác"}`,
+        `Số mặt hàng: ${displayed.length}`,
+      ]),
+      rows: [headers, ...rows],
+      widths: [14,34,16,6, ...qtyCols.map(() => 11), 13,12],
+      numberCols: [4, ...qtyCols.map((_, i) => 5 + i), 5 + qtyCols.length, 6 + qtyCols.length],
+    });
     setExportDone(buildExcelResult(wb, fileName));
     logAction(user, "export", "stock_card", "",
       `Xuất Excel Nhập-Xuất-Tồn kỳ ${ym} — ${whName} — bộ lọc ${kind === "all" ? "Tất cả" : kind === "sale" ? "Bán hàng" : kind === "transfer" ? "Điều chuyển" : "Khác"} — ${displayed.length} mặt hàng`);

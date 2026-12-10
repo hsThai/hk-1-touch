@@ -6,6 +6,7 @@
  */
 import React, { useState, useMemo } from "react";
 import * as XLSX from "xlsx";
+import { buildWorkbook, buildConditions } from "../utils/excelExport.js";
 import { Customer, logAction } from "./pb.jsx";
 import ExportConfirmModal, { buildExcelResult } from "./ExportConfirm.jsx";
 
@@ -37,11 +38,14 @@ export default function CustomerImportExportModal({ user, customers, onClose, on
       "Địa chỉ": c.address || "",
       "Ghi chú": c.note || "",
     }));
-    const ws = XLSX.utils.json_to_sheet(data, { header: TEMPLATE_HEADERS });
-    ws["!cols"] = [{ wch: 28 }, { wch: 16 }, { wch: 36 }, { wch: 28 }];
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Danh sách khách hàng");
-    const fileName = `danh-sach-khach-hang_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    const { wb, fileName } = buildWorkbook({
+      fileName: `danh-sach-khach-hang_${new Date().toISOString().slice(0, 10)}`,
+      sheetName: "Danh sách khách hàng",
+      title: "DANH SÁCH KHÁCH HÀNG",
+      conditions: buildConditions(user, [`Tổng số khách hàng: ${customers.length}`]),
+      rows: [TEMPLATE_HEADERS, ...data.map(c => TEMPLATE_HEADERS.map(h => c[h]))],
+      widths: [28, 16, 36, 28],
+    });
     setExportDone(buildExcelResult(wb, fileName));
   }
 
