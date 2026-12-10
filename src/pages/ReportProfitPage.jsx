@@ -1,7 +1,7 @@
 /* ReportProfitPage.jsx — Báo cáo Lợi nhuận — HK One Touch */
 import React, { useState, useEffect, useCallback } from "react";
 import { ViDateInput } from "../components/ViDate.jsx";
-import { RepairOrder, SaleOrder, Expense, StockMovement } from "./pb.jsx";
+import { RepairOrder, SaleOrder, Expense, StockMovement, SparePart } from "./pb.jsx";
 
 const fmt = (n) => (n || 0).toLocaleString("vi-VN") + "đ";
 
@@ -82,9 +82,19 @@ export default function ReportProfitPage({ user }) {
       }).catch(() => []);
 
       // Giá vốn linh kiện (xuất kho cho đơn sửa chữa) — movement_type thực tế là "usage"
+      // Giá vốn: xuất kho để bán / đổi trả / hàng lỗi (movement_type thực tế là "sale", "exchange_out", "defect")
+      // Đơn giá trong stock_movements là GIÁ BÁN → phải nhân với giá nhập của linh kiện (spare_parts.price)
       const movements = await StockMovement.listAll({
-        filter: `movement_type="usage" && created_date>="${fromDT}" && created_date<="${toDT}"`,
+        filter: `(movement_type="sale" || movement_type="exchange_out" || movement_type="defect" || movement_type="usage") && created_date>="${fromDT}" && created_date<="${toDT}"`,
       }).catch(() => []);
+
+      const parts = await SparePart.listAll({}).catch(() => []);
+      const costById = {}, costBySku = {};
+      for (const p of (parts || [])) {
+        const c = Number(p.price || p.cost_price || 0);
+        if (p.id) costById[p.id] = c;
+        if (p.sku) costBySku[p.sku] = c;
+      }
 
       // Tổng hợp theo ngày
       const dayMap = {};
@@ -113,9 +123,12 @@ export default function ReportProfitPage({ user }) {
         addDay((e.expense_date||e.created_date||e.created||"")?.slice(0,10), "expense", amt);
       }
       for (const m of (movements || [])) {
-        const amt = Number(m.qty_change || 0) * Number(m.unit_price || 0);
-        totalCogs += Math.abs(amt);
-        addDay((m.created_date||m.created||"")?.slice(0,10), "cogs", Math.abs(amt));
+        const unitCost = costById[m.part_id] ?? costBySku[m.sku] ?? 0;
+        // Không có giá nhập thì bỏ qua (tránh lấy giá bán làm giá vốn)
+        if (!unitCost) continue;
+        const amt = Math.abs(Number(m.qty_change || 0)) * unitCost;
+        totalCogs += amt;
+        addDay((m.created_date||m.created||"")?.slice(0,10), "cogs", amt);
       }
 
       const totalRevenue = totalRepair + totalSale;
