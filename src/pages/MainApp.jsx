@@ -88,6 +88,7 @@ import { HelpButton } from "../components/HintSystem.jsx";
 import { renderReportPages, renderPurchaseNccPages, renderSalesPages, renderSetupPages, renderMobilePages, PAGE_PERMS } from "./MainAppWidgets.jsx";
 import * as XLSX from "xlsx";
 import ExportConfirmModal, { buildExcelResult } from "./ExportConfirm.jsx";
+import { buildWorkbook, buildConditions } from "../utils/excelExport.js";
 import {
   WarehouseOrders,
   TechnicianHome,
@@ -2114,11 +2115,18 @@ function MainAppContent({ onUserChange }) {
         "Kỹ thuật viên":"", "Báo giá": list.reduce((s3,o)=>s3+(o.estimated_cost||0),0),
         "Tiền cọc": list.reduce((s3,o)=>s3+(o.deposit||0),0),
         "Chốt giá": list.reduce((s3,o)=>s3+(o.final_cost||0),0), "Ngày nhận":"", "Ngày xong":"" });
-      const ws = XLSX.utils.json_to_sheet(data);
-      ws["!cols"] = [{ wch:13 },{ wch:15 },{ wch:22 },{ wch:13 },{ wch:22 },{ wch:16 },{ wch:12 },{ wch:12 },{ wch:12 },{ wch:11 },{ wch:11 }];
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "Đơn sửa chữa");
-      const fileName = `don-sua-chua_${new Date().toISOString().slice(0,10)}.xlsx`;
+      // Xuất Excel chuẩn: tiêu đề, khối thông tin xuất, kẻ viền, dòng tổng
+      const headers = ["Mã đơn","Trạng thái","Khách hàng","SĐT","Máy","Kỹ thuật viên","Báo giá","Tiền cọc","Chốt giá","Ngày nhận","Ngày xong"];
+      const rows = data.map(o => headers.map(h => o[h]));
+      const { wb, fileName } = buildWorkbook({
+        fileName: `don-sua-chua_${new Date().toISOString().slice(0,10)}`,
+        sheetName: "Đơn sửa chữa",
+        title: "DANH SÁCH ĐƠN SỬA CHỮA",
+        conditions: buildConditions(user, [`Số đơn: ${list.length}`]),
+        rows: [headers, ...rows],
+        widths: [13,15,22,13,22,16,12,12,12,11,11],
+        numberCols: [6,7,8],
+      });
       setExportDone(buildExcelResult(wb, fileName));
     }
     const filterLabel = dashboardFilter==="active"?"Đang xử lý":dashboardFilter==="done"?"Hoàn thành":dashboardFilter==="needs_reassign"?"Cần xử lý":null;

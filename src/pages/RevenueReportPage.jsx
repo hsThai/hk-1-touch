@@ -833,7 +833,6 @@ export default function RevenueReportPage({ user }) {
       sumRow = [["Tổng thu", tin],["Tổng chi", tout],["Chênh lệch", tin-tout]];
     }
 
-    const wb = XLSX.utils.book_new();
     const TAB_TITLE = {
       repair:"BÁO CÁO DOANH THU SỬA CHỮA", sale:"BÁO CÁO BÁN LẺ",
       expense:"BÁO CÁO CHI PHÍ", top_products:"SẢN PHẨM BÁN CHẠY",
