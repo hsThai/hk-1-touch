@@ -716,6 +716,7 @@ function WarehouseImport({ user }) {
   const [note, setNote]                   = React.useState("");
   const [items, setItems]                 = React.useState([]);
   const [openItem, setOpenItem]           = React.useState(null); // dòng đang mở chi tiết
+  const [mediaPickFor, setMediaPickFor]    = React.useState(null); // id dòng đang chọn nguồn ảnh
   useUnsaved("wh_import", !!showForm && (items?.length || 0) > 0,
     "Phiếu nhập kho đang tạo (chưa lưu)");
   const [saving, setSaving]               = React.useState(false);
@@ -1870,9 +1871,12 @@ function WarehouseImport({ user }) {
                             </div>
                           </div>
                           <div style={{ display:"flex", gap:8, alignItems:"stretch" }}>
-                            <input id={"media-"+it.id} type="file" accept="image/*,video/*" multiple capture="environment"
+                            {/* 2 input: 1 mở máy ảnh (capture, không multiple) + 1 chọn từ thư viện/tệp */}
+                            <input id={"cam-"+it.id} type="file" accept="image/*,video/*" capture="environment"
                               style={{display:"none"}} onChange={e=>{ handleItemMedia(it.id, e.target.files); e.target.value=""; }}/>
-                            <button onClick={()=>document.getElementById("media-"+it.id)?.click()}
+                            <input id={"file-"+it.id} type="file" accept="image/*,video/*" multiple
+                              style={{display:"none"}} onChange={e=>{ handleItemMedia(it.id, e.target.files); e.target.value=""; }}/>
+                            <button onClick={()=>setMediaPickFor(it.id)}
                               style={{ flex:1, minWidth:0, height:40, padding:"0 10px", borderRadius:8, border:"1.5px solid #6ee7b7", background:"#fff", color:"#059669", fontWeight:700, fontSize:12, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", gap:4, whiteSpace:"nowrap" }}>
                               <span className="material-icons" style={{fontSize:16}}>add_a_photo</span>Chụp ảnh / Quay video
                             </button>
@@ -1905,6 +1909,43 @@ function WarehouseImport({ user }) {
                             </div>
                           )}
                         </div>
+
+                        {/* Chọn nguồn ảnh: máy ảnh hoặc thư viện/tệp */}
+                        {mediaPickFor===it.id && (
+                          <div onClick={()=>setMediaPickFor(null)}
+                            style={{ position:"fixed", inset:0, background:"rgba(0,0,0,.45)", zIndex:2200,
+                              display:"flex", alignItems:"flex-end", justifyContent:"center" }}>
+                            <div onClick={e=>e.stopPropagation()}
+                              style={{ background:"#fff", width:"100%", maxWidth:480, borderRadius:"18px 18px 0 0",
+                                padding:"16px 16px 22px", boxShadow:"0 -8px 30px rgba(0,0,0,.25)" }}>
+                              <div style={{ fontWeight:900, fontSize:15, color:"#1e1b4b", marginBottom:4 }}>
+                                Thêm ảnh / video
+                              </div>
+                              <div style={{ fontSize:12, color:"#9ca3af", marginBottom:12 }}>
+                                Mặt hàng #{idx+1} — {it.name || "chưa đặt tên"}
+                              </div>
+                              <button onClick={()=>{ const el=document.getElementById("cam-"+it.id); setMediaPickFor(null); setTimeout(()=>el?.click(), 60); }}
+                                style={{ width:"100%", height:48, borderRadius:12, border:"1.5px solid #6ee7b7", background:"#f0fdf4",
+                                  color:"#059669", fontWeight:800, fontSize:14, cursor:"pointer", marginBottom:8,
+                                  display:"flex", alignItems:"center", justifyContent:"center", gap:8 }}>
+                                <span className="material-icons" style={{fontSize:20}}>photo_camera</span>
+                                Mở máy ảnh (chụp / quay)
+                              </button>
+                              <button onClick={()=>{ const el=document.getElementById("file-"+it.id); setMediaPickFor(null); setTimeout(()=>el?.click(), 60); }}
+                                style={{ width:"100%", height:48, borderRadius:12, border:"1.5px solid #c4b5fd", background:"#faf5ff",
+                                  color:"#6d28d9", fontWeight:800, fontSize:14, cursor:"pointer", marginBottom:8,
+                                  display:"flex", alignItems:"center", justifyContent:"center", gap:8 }}>
+                                <span className="material-icons" style={{fontSize:20}}>photo_library</span>
+                                Chọn từ thư viện / tệp
+                              </button>
+                              <button onClick={()=>setMediaPickFor(null)}
+                                style={{ width:"100%", height:42, borderRadius:12, border:"1.5px solid #e5e7eb", background:"#fff",
+                                  color:"#6b7280", fontWeight:700, fontSize:13.5, cursor:"pointer" }}>
+                                Huỷ
+                              </button>
+                            </div>
+                          </div>
+                        )}
 
                         {/* Ghi chú riêng từng item */}
                         <input value={it.note||""} onChange={e=>updateItem(it.id,"note",e.target.value)}
