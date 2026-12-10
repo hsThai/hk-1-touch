@@ -1758,9 +1758,9 @@ function WarehouseImport({ user }) {
                           style={{ marginBottom:0 }}
                         />
                       </div>
-                      <input type="number" min="1" value={it.qty} title="Số lượng"
-                        onChange={e=>updateItem(it.id,"qty",+e.target.value)}
-                        style={{ width:46, height:38, borderRadius:8, border:"1.5px solid #e5e7eb", padding:"0 6px",
+                      <input type="text" inputMode="numeric" value={it.qty ? it.qty : ""} placeholder="SL" title="Số lượng"
+                        onChange={e=>updateItem(it.id,"qty", Number(String(e.target.value).replace(/[^\d]/g,"")) || 0)}
+                        style={{ width:64, height:38, borderRadius:8, border:"1.5px solid #e5e7eb", padding:"0 6px",
                           fontSize:13, outline:"none", boxSizing:"border-box", textAlign:"center", flexShrink:0 }}/>
                       <div style={{ position:"relative", flexShrink:0 }}>
                         <input type="text" inputMode="numeric" value={fmtMoney0(it.unit_price)} title="Giá nhập"
@@ -1846,42 +1846,25 @@ function WarehouseImport({ user }) {
                           </div>
                         </div>
 
-                        {/* Số lượng + Giá (bản đầy đủ có nhãn) */}
-                        <div style={{ display:"flex", gap:8, marginBottom:8 }}>
-                          <div style={{ flex:1 }}>
-                            <div style={{ fontSize:11, color:"#6b7280", marginBottom:4 }}>Số lượng</div>
-                            <input type="number" min="1" value={it.qty} onChange={e=>updateItem(it.id,"qty",+e.target.value)}
-                              style={{ width:"100%", height:38, borderRadius:8, border:"1.5px solid #e5e7eb", padding:"0 10px", fontSize:13, outline:"none", boxSizing:"border-box" }}/>
-                          </div>
-                          <div style={{ flex:1 }}>
-                            <div style={{ fontSize:11, color:"#6b7280", marginBottom:4 }}>Giá nhập</div>
-                            <div style={{ position:"relative" }}>
-                              <input type="text" inputMode="numeric" value={fmtMoney0(it.unit_price)}
-                                onChange={e=>updateItem(it.id,"unit_price",parseMoney(e.target.value))}
-                                style={{ width:"100%", height:38, borderRadius:8, border:"1.5px solid #e5e7eb", padding:"0 24px 0 10px", fontSize:13, outline:"none", boxSizing:"border-box", textAlign:"right" }}/>
-                              <span style={{ position:"absolute", right:9, top:"50%", transform:"translateY(-50%)", fontSize:11.5, color:"#9ca3af", pointerEvents:"none" }}>đ</span>
-                            </div>
-                          </div>
-                          <div style={{ flex:1 }}>
-                            <div style={{ fontSize:11, color:"#6b7280", marginBottom:4 }}>Thành tiền</div>
-                            <div style={{ height:38, display:"flex", alignItems:"center", fontWeight:800, fontSize:13, color:"#7c3aed" }}>
-                              {lineTotal.toLocaleString("vi-VN")}đ
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Ảnh / Video + Tình trạng (droplist bên phải) */}
+                        {/* Ảnh / Video + Tình trạng: hai ô bằng nhau, nhãn riêng mỗi ô */}
                         <div style={{ marginBottom:8 }}>
-                          <div style={{ fontSize:11, color:"#6b7280", marginBottom:6 }}>📸 Ảnh / Video xác nhận hàng · Tình trạng</div>
-                          <div style={{ display:"flex", gap:8, alignItems:"center" }}>
+                          <div style={{ display:"flex", gap:8, alignItems:"flex-end" }}>
+                            <div style={{ flex:1, minWidth:0 }}>
+                              <div style={{ fontSize:11, color:"#6b7280", marginBottom:4 }}>📸 Ảnh / Video</div>
+                            </div>
+                            <div style={{ flex:1, minWidth:0 }}>
+                              <div style={{ fontSize:11, color:"#6b7280", marginBottom:4 }}>Tình trạng</div>
+                            </div>
+                          </div>
+                          <div style={{ display:"flex", gap:8, alignItems:"stretch" }}>
                             <input id={"media-"+it.id} type="file" accept="image/*,video/*" multiple capture="environment"
                               style={{display:"none"}} onChange={e=>{ handleItemMedia(it.id, e.target.files); e.target.value=""; }}/>
                             <button onClick={()=>document.getElementById("media-"+it.id)?.click()}
-                              style={{ flex:1, minWidth:0, height:38, padding:"0 12px", borderRadius:8, border:"1.5px solid #6ee7b7", background:"#fff", color:"#059669", fontWeight:700, fontSize:12, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", gap:4, whiteSpace:"nowrap" }}>
+                              style={{ flex:1, minWidth:0, height:40, padding:"0 10px", borderRadius:8, border:"1.5px solid #6ee7b7", background:"#fff", color:"#059669", fontWeight:700, fontSize:12, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", gap:4, whiteSpace:"nowrap" }}>
                               <span className="material-icons" style={{fontSize:16}}>add_a_photo</span>Chụp ảnh / Quay video
                             </button>
                             <select value={it.condition} onChange={e=>updateItem(it.id,"condition",e.target.value)}
-                              style={{ width:124, height:38, flexShrink:0, borderRadius:8, border:"1.5px solid #c4b5fd", background:"#faf5ff", color:"#6d28d9", fontWeight:700, fontSize:12.5, padding:"0 8px", outline:"none", cursor:"pointer" }}>
+                              style={{ flex:1, minWidth:0, height:40, borderRadius:8, border:"1.5px solid #c4b5fd", background:"#faf5ff", color:"#6d28d9", fontWeight:700, fontSize:12.5, padding:"0 8px", outline:"none", cursor:"pointer" }}>
                               <option value="new">Mới</option>
                               <option value="refurb">Tân trang</option>
                               <option value="used">Đã qua SD</option>
