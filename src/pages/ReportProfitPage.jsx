@@ -122,7 +122,12 @@ export default function ReportProfitPage({ user }) {
         totalExpense += amt;
         addDay((e.expense_date||e.created_date||e.created||"")?.slice(0,10), "expense", amt);
       }
+      // Chỉ tính giá vốn cho hàng thuộc đơn ĐÃ ghi nhận doanh thu (khớp doanh thu - chi phí)
+      const completedCodes = new Set((sales || []).map(o => o.order_code).filter(Boolean));
+      const isSaleMove = (t) => ["sale","exchange_out"].includes(t);
+
       for (const m of (movements || [])) {
+        if (isSaleMove(m.movement_type) && m.ref_code && !completedCodes.has(m.ref_code)) continue;
         const unitCost = costById[m.part_id] ?? costBySku[m.sku] ?? 0;
         // Không có giá nhập thì bỏ qua (tránh lấy giá bán làm giá vốn)
         if (!unitCost) continue;
