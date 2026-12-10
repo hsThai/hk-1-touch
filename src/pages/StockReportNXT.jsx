@@ -82,7 +82,7 @@ function mvRefCode(mv) {
 /** Trang đích để mở chi tiết chứng từ theo tiền tố mã */
 function refTargetPage(code) {
   const c = String(code || "").toUpperCase();
-  if (c.startsWith("BL-")) return "sale_history"; // đơn bán lẻ
+  if (c.startsWith("BL-")) return "sale_order";   // đơn bán lẻ (trang Lịch sử bán hàng)
   if (c.startsWith("DT-")) return "rma";          // đổi trả
   if (c.startsWith("PN-")) return "wh_import";    // phiếu nhập
   if (c.startsWith("PX-")) return "wh_export";    // phiếu xuất
