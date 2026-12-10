@@ -740,6 +740,17 @@ function WarehouseImport({ user }) {
   const [shippingUnit, setShippingUnit]     = React.useState("");
   const [shippingNote, setShippingNote]     = React.useState("");
 
+  // Kho mặc định khi tạo phiếu nhập: Kho 16 (kho nhập chính)
+  function pickDefaultWarehouse(list) {
+    const arr = list || [];
+    const k16 = arr.find(w => /kho\s*16/i.test(w.name || "") || /k16/i.test(w.code || ""));
+    return k16 || null;
+  }
+  function applyDefaultWarehouse(list) {
+    const w = pickDefaultWarehouse(list);
+    if (w) { setWarehouseId(w.id); setWarehouseName(w.name || ""); }
+  }
+
   React.useEffect(() => { loadImports(); }, []);
 
   // Load catalog khi mở form nhập kho
@@ -752,7 +763,8 @@ function WarehouseImport({ user }) {
       Warehouse.list({ sort:"name", limit:50 }).then(r => {
         const active = (r||[]).filter(w => w.is_active !== false);
         setWarehouses(active);
-        // Không auto-chọn — người dùng phải chủ động chọn kho (bắt buộc)
+        // Mặc định chọn Kho 16 (kho nhập chính) — người dùng vẫn đổi được
+        applyDefaultWarehouse(active);
       }).catch(()=>{});
       // Load PO đang chờ nhận hàng
       PurchaseOrder.list({ filter:'(status = "confirmed" || status = "partial")', sort:"-id", limit:50 })
@@ -1264,6 +1276,7 @@ function WarehouseImport({ user }) {
       } catch(e) { console.error("KT-2 debt/cash error:", e); }
       showToast("✅ Đã tạo phiếu nhập "+code);
       setShowForm(false); setItems([]);
+      applyDefaultWarehouse(warehouses); // phiếu sau vẫn mặc định Kho 16
       setSupplier(""); setSupplierPhone(""); setNote("");
       setImportType("spare_part"); setImpPaidAmt(0); setImpPayMethod("cash");
       setSelectedPO(null); setShowPOPicker(false);
@@ -1949,11 +1962,23 @@ function WarehouseImport({ user }) {
                   {items.reduce((t2,it)=>t2+((Number(it.qty)||0)*(Number(it.unit_price)||0)),0).toLocaleString("vi-VN")}đ
                 </div>
               </div>
-              <button onClick={handleSave} disabled={saving}
-                style={{ width:"100%", height:50, borderRadius:14, border:"none", background:saving?"#9ca3af":"linear-gradient(135deg,#7c3aed,#6d28d9)", color:"#fff", fontWeight:900, fontSize:16, cursor:saving?"not-allowed":"pointer", display:"flex", alignItems:"center", justifyContent:"center", gap:8 }}>
+              {(() => {
+                const canSave = !saving && items.length > 0 && !!warehouseId;
+                return (
+              <button onClick={handleSave} disabled={!canSave}
+                style={{ width:"100%", height:50, borderRadius:14, border:"none",
+                  background: canSave ? "linear-gradient(135deg,#7c3aed,#6d28d9)" : "#d1d5db",
+                  color:"#fff", fontWeight:900, fontSize:16, cursor:canSave?"pointer":"not-allowed", display:"flex", alignItems:"center", justifyContent:"center", gap:8 }}>
                 <span className="material-icons" style={{fontSize:22}}>save</span>
                 {saving?"Đang lưu...":"Lưu phiếu nhập"}
               </button>
+                );
+              })()}
+              {(!warehouseId || items.length===0) && (
+                <div style={{ textAlign:"center", fontSize:11.5, color:"#9ca3af", marginTop:8 }}>
+                  {!warehouseId ? "Chọn kho nhập hàng để lưu" : "Thêm ít nhất 1 mặt hàng để lưu"}
+                </div>
+              )}
             </div>
           </div>
         </div>
