@@ -3,7 +3,8 @@
  * Hiển thị tên file + link bấm để mở/tải lại file, kèm ghi chú thư mục Tải về.
  */
 import React from "react";
-import * as XLSX from "xlsx";
+// Phải dùng xlsx-js-style: bản "xlsx" thường sẽ XOÁ style (viền, màu) khi ghi file
+import * as XLSX from "xlsx-js-style";
 
 // Tạo blob .xlsx từ workbook + object URL để hiển thị link mở file
 export function buildExcelResult(wb, fileName) {
