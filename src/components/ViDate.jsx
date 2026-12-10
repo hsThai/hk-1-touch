@@ -61,9 +61,23 @@ export function ViDateInput({ value, onChange, style, placeholder = "dd/mm/yyyy"
   const [open, setOpen] = useState(false);
   const [text, setText] = useState(toDisplayDate(value));
   const [viewY, setViewY] = useState(() => Number((value || "").slice(0, 4)) || new Date().getFullYear());
-  const [viewM, setViewM] = useState(() => Number((value || "").slice(5, 7)) - 1 || new Date().getMonth());
+  // Lấy tháng từ value; value rỗng thì lấy tháng hiện tại.
+  // (Bản cũ: Number("")-1 = -1 là truthy nên viewM bị -1 → tiêu đề chỉ hiện "/2026")
+  const [viewM, setViewM] = useState(() => {
+    const m = Number((value || "").slice(5, 7));
+    return m >= 1 && m <= 12 ? m - 1 : new Date().getMonth();
+  });
 
   useEffect(() => { setText(toDisplayDate(value)); }, [value]);
+
+  // Mỗi lần mở lịch: đặt lại tháng/năm đang xem theo value hoặc hôm nay
+  useEffect(() => {
+    if (!open) return;
+    const m = Number((value || "").slice(5, 7));
+    const y = Number((value || "").slice(0, 4));
+    if (m >= 1 && m <= 12) setViewM(m - 1); else setViewM(new Date().getMonth());
+    if (y > 1900) setViewY(y); else setViewY(new Date().getFullYear());
+  }, [open]);
 
   const emit = (v) => onChange && onChange({ target: { value: v } });
   const pick = (d) => { emit(d); setOpen(false); };
