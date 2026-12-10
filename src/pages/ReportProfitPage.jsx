@@ -62,27 +62,28 @@ export default function ReportProfitPage({ user }) {
       // Doanh thu sửa chữa (done) — status thực tế lưu dạng tiếng Việt (có/không dấu)
       const DONE_STATUSES = ["Hoàn Thành","Đã Giao","Hoàn Thành","Đã Giao"];
       const statusFilter = DONE_STATUSES.map(s => `status="${s}"`).join(" || ");
-      const repairs = await RepairOrder.list({
+      const repairs = await RepairOrder.listAll({
         filter: `(${statusFilter}) && done_date>="${fromDT}" && done_date<="${toDT}"`,
-        limit: 2000
       }).catch(() => []);
 
       // Doanh thu bán hàng (completed) — dùng created_date, KHÔNG dùng 'created'
-      const sales = await SaleOrder.list({
+      const sales = await SaleOrder.listAll({
         filter: `status="completed" && created_date>="${fromDT}" && created_date<="${toDT}"`,
-        limit: 2000
+      }).catch(() => []);
+
+      // Đơn đã bán nhưng CHƯA xác nhận thu tiền (chưa vào doanh thu) — để báo rõ, không im lặng ra 0đ
+      const pendingSales = await SaleOrder.listAll({
+        filter: `status="pending_payment" && created_date>="${fromDT}" && created_date<="${toDT}"`,
       }).catch(() => []);
 
       // Chi phí (approved) — dùng expense_date (ngày phát sinh chi phí thực tế)
-      const expenses = await Expense.list({
+      const expenses = await Expense.listAll({
         filter: `status="approved" && expense_date>="${from}" && expense_date<="${to}"`,
-        limit: 2000
       }).catch(() => []);
 
       // Giá vốn linh kiện (xuất kho cho đơn sửa chữa) — movement_type thực tế là "usage"
-      const movements = await StockMovement.list({
+      const movements = await StockMovement.listAll({
         filter: `movement_type="usage" && created_date>="${fromDT}" && created_date<="${toDT}"`,
-        limit: 2000
       }).catch(() => []);
 
       // Tổng hợp theo ngày
@@ -123,7 +124,10 @@ export default function ReportProfitPage({ user }) {
 
       const days = Object.values(dayMap).sort((a,b) => b.date.localeCompare(a.date));
 
-      setData({ totalRevenue, totalRepair, totalSale, totalCost, totalExpense, totalCogs, profit, days, from, to });
+      const pendingSaleAmount = (pendingSales || []).reduce((t2,o) => t2 + Number(o.total||0), 0);
+
+      setData({ totalRevenue, totalRepair, totalSale, totalCost, totalExpense, totalCogs, profit, days, from, to,
+        pendingSaleCount: (pendingSales||[]).length, pendingSaleAmount });
     } catch(e) { console.error(e); }
     setLoading(false);
   }, [period, customFrom, customTo]);
@@ -166,6 +170,18 @@ export default function ReportProfitPage({ user }) {
         <div style={{ textAlign: "center", padding: 60, color: "#9ca3af" }}>⏳ Đang tải...</div>
       ) : !data ? null : (
         <>
+          {/* Cảnh báo: đơn đã bán nhưng chưa xác nhận thu tiền */}
+          {data.pendingSaleCount > 0 && (
+            <div style={{ background:"#fffbeb", border:"1.5px solid #fcd34d", borderRadius:12, padding:"12px 14px", marginBottom:16,
+              display:"flex", gap:10, alignItems:"flex-start" }}>
+              <span className="material-icons" style={{ fontSize:20, color:"#d97706" }}>info</span>
+              <div style={{ fontSize:13, color:"#92400e", lineHeight:1.5 }}>
+                <b>{data.pendingSaleCount} đơn bán trong kỳ chưa xác nhận thu tiền</b> — {fmt(data.pendingSaleAmount)} chưa được tính vào doanh thu.
+                <div style={{ marginTop:2 }}>Vào <b>Thu ngân › Thu tiền</b> để xác nhận, số liệu sẽ cập nhật ngay.</div>
+              </div>
+            </div>
+          )}
+
           {/* Stat cards */}
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 24 }}>
             <StatCard icon="💰" label="Doanh thu" value={fmt(data.totalRevenue)} color="#059669" bg="#f0fdf4" />
