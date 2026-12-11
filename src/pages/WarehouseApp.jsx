@@ -1084,6 +1084,7 @@ function WarehouseImport({ user }) {
         supplier_name:supplier, supplier_phone:supplierPhone,
         warehouse_id:warehouseId, warehouse_name:warehouseName,
         total_items:items.length, total_value:totalValue,
+        created_date: new Date().toISOString(),
         status:"confirmed", note, created_by:user.id, created_by_name:user.name,
         confirmed_by: user.id, confirmed_by_name: user.name||"",
         confirmed_at: new Date().toISOString().slice(0,10),
@@ -1092,6 +1093,7 @@ function WarehouseImport({ user }) {
         shipping_note: shippingNote || "",
       });
       logAction(user, "import_stock", "stock_import", imp.id, `Nhập hàng ${code}: ${items.length} mặt hàng — ${totalValue.toLocaleString("vi-VN")}đ`);
+      const stockErrors = [];
       for (const it of items) {
         await StockImportItem.create({
           import_id:imp.id, import_code:code, item_type:importType,
@@ -1224,7 +1226,10 @@ function WarehouseImport({ user }) {
             created_by_id: user.id,
             created_by_name: user.name || "",
           });
-        } catch(e) { console.error("StockLedger/Movement error:", e); }
+        } catch(e) {
+          console.error("StockLedger/Movement error:", e);
+          stockErrors.push(`${it.name || it.sku || "?"}: ${e?.message || e}`);
+        }
       }
       // Cập nhật qty_received trong PO Item nếu nhập theo PO
       if (selectedPO) {
@@ -1275,7 +1280,11 @@ function WarehouseImport({ user }) {
           });
         }
       } catch(e) { console.error("KT-2 debt/cash error:", e); }
-      showToast("✅ Đã tạo phiếu nhập "+code);
+      if (stockErrors.length) {
+        showToast(`⚠️ Phiếu ${code} đã lưu nhưng ${stockErrors.length} mặt hàng CHƯA vào tồn kho: ${stockErrors[0]}`);
+      } else {
+        showToast("✅ Đã tạo phiếu nhập "+code);
+      }
       setShowForm(false); setItems([]);
       applyDefaultWarehouse(warehouses); // phiếu sau vẫn mặc định Kho 16
       setSupplier(""); setSupplierPhone(""); setNote("");
