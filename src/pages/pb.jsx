@@ -328,6 +328,12 @@ export async function receiveReturnStock(order, user) {
     const warehouse = wh.items?.[0];
     if (!warehouse) return { ok: false, reason: `Không tìm thấy kho ${whCode}` };
 
+    // Đã nhập kho cho phiếu này chưa? (tránh cộng tồn 2 lần khi thu ngân chi tiền rồi lại chuyển trạng thái Hoàn thành)
+    const existed = await getJSON(`${getPbUrl()}/api/collections/stock_movements/records?perPage=1&filter=${q(`(ref_code='${String(order.code||"").replace(/'/g,"\\'")}' && movement_type='return_in')`)}`);
+    if ((existed.items || []).length > 0) {
+      return { ok: false, skipped: true, reason: "Phiếu này đã nhập kho hàng trả về trước đó" };
+    }
+
     const items = (Array.isArray(order.items) && order.items.length)
       ? order.items
       : [{ sku: "", part_name: order.product_name || "", qty: 1, unit_price: 0 }];
@@ -407,6 +413,12 @@ export async function issueExchangeStock(order, user) {
       try { const r = await fetch(url, { headers: H() }); return r.ok ? await r.json() : { items: [] }; }
       catch { return { items: [] }; }
     };
+
+    // Đã xuất hàng đổi cho phiếu này chưa? (tránh trừ tồn 2 lần)
+    const existedOut = await getJSON(`${getPbUrl()}/api/collections/stock_movements/records?perPage=1&filter=${q(`(ref_code='${String(order.code||"").replace(/'/g,"\\'")}' && movement_type='exchange_out')`)}`);
+    if ((existedOut.items || []).length > 0) {
+      return { ok: false, skipped: true, reason: "Phiếu này đã xuất kho hàng đổi trước đó" };
+    }
 
     // 1) Tìm mặt hàng đổi mới trong danh mục
     let part = null;

@@ -141,6 +141,21 @@ export function ReturnForm({ user, onSave, onClose, initialData, orderItems, edi
     setForm(f => ({ ...f, product_name: names, refund_amount: amount, items: itemsPayload }));
   }
 
+  /** Số lượng tối đa còn được trả của 1 mặt hàng (đã trừ các phiếu đổi trả trước đó) */
+  function maxReturnable(it) {
+    const bought = Number(it?.qty || 1);
+    const key = (it?.sku || it?.part_name || "").toString();
+    let returned = 0;
+    for (const r of (priorReturns || [])) {
+      const arr = Array.isArray(r.items) ? r.items : [];
+      for (const x of arr) {
+        const k2 = (x.sku || x.part_name || "").toString();
+        if (k2 && k2 === key) returned += Number(x.qty || 0);
+      }
+    }
+    return Math.max(0, bought - returned);
+  }
+
   function toggleItem(i) {
     setPicked(p => {
       const next = { ...p, [i]: { ...p[i], checked: !p[i].checked } };
@@ -149,7 +164,7 @@ export function ReturnForm({ user, onSave, onClose, initialData, orderItems, edi
     });
   }
   function changeQty(i, qty) {
-    const max = allItems[i]?.qty || 1;
+    const max = maxReturnable(allItems[i]) || 1;
     const q = Math.max(1, Math.min(max, Number(qty)||1));
     setPicked(p => {
       const next = { ...p, [i]: { ...p[i], qty: q } };
@@ -286,6 +301,19 @@ export function ReturnForm({ user, onSave, onClose, initialData, orderItems, edi
   async function save() {
     if (!form.customer_name.trim()) { alert("Nhập tên khách hàng"); return; }
     if (!form.product_name.trim())  { alert("Nhập tên sản phẩm/dịch vụ"); return; }
+    // Đơn gốc có danh sách hàng → bắt buộc tick chọn hàng khách trả về
+    if (!editRecord && allItems.length > 0) {
+      const chosen = Object.values(picked).filter(p => p?.checked);
+      if (chosen.length === 0) { alert("Chọn ít nhất 1 sản phẩm khách trả về"); return; }
+      // Không cho trả quá số lượng đã mua trừ số đã trả ở các phiếu trước
+      const over = allItems.some((it, i) => {
+        const sel = picked[i];
+        if (!sel?.checked) return false;
+        const max = maxReturnable(it);
+        return Number(sel.qty) > max;
+      });
+      if (over) { alert("Số lượng trả về vượt quá số lượng còn được trả của đơn gốc (đã trừ các lần đổi trả trước)"); return; }
+    }
     setSaving(true);
     try {
       const { token } = getAuth();
@@ -494,7 +522,9 @@ export function ReturnForm({ user, onSave, onClose, initialData, orderItems, edi
                     <div style={{ flex:1, minWidth:0 }}>
                       <div style={{ fontWeight:700, fontSize:13, color:"#1e1b4b" }}>{it.part_name}</div>
                       <div style={{ fontSize:11, color:"#9ca3af" }}>
-                        {it.sku && `SKU: ${it.sku} · `}Đã bán: {it.qty} · {fmtMoney(it.unit_price)}
+                        {it.sku && `SKU: ${it.sku} · `}Đã bán: {it.qty}
+                        {maxReturnable(it) < (it.qty||1) ? ` · Còn được trả: ${maxReturnable(it)}` : ""}
+                        {" · "}{fmtMoney(it.unit_price)}
                       </div>
                     </div>
                     {sel.checked && (
@@ -918,6 +948,33 @@ export default function ReturnOrderPage({ user }) {
           logAction(user, "return_stock_in", "return_order", r.id,
             `Nhập ${res2.count} mặt hàng trả về vào ${res2.warehouse} — đơn ${r.code}`);
         }
+        // Đổi/bảo hành sang hàng khác → ghi sổ quỹ phần CHÊNH LỆCH (khách trả thêm / hoàn khách)
+        if (r.return_type !== "refund") {
+          const diff = Number(r.price_diff || 0);
+          if (diff !== 0) {
+            try {
+              const chk = await fetch(`${getPbUrl()}/api/collections/cash_journal/records?perPage=1&filter=(ref_code="${r.code}")`,
+                { headers: token ? { Authorization: token } : {} });
+              const chkJson = chk.ok ? await chk.json() : { items: [] };
+              const already = (chkJson.items || []).length > 0;
+              const ask = diff > 0
+                ? `Khách trả thêm ${fmtMoney(diff)} — ghi thu vào Sổ quỹ?`
+                : `Hoàn lại khách ${fmtMoney(Math.abs(diff))} — ghi chi vào Sổ quỹ?`;
+              if (!already && window.confirm(ask)) {
+                await CashJournal.create({
+                  entry_type: diff > 0 ? "receipt" : "payment",
+                  amount: Math.abs(diff),
+                  description: `Chênh lệch đổi trả — ${r.customer_name} — ${r.code}`,
+                  journal_date: new Date().toISOString().slice(0,10),
+                  ref_code: r.code,
+                  ref_type: "return",
+                  payment_method: r.refund_method || "cash",
+                });
+              }
+            } catch {}
+          }
+        }
+
         // Đổi/bảo hành sang hàng khác → xuất kho hàng đổi mới cho khách
         if (r.return_type === "exchange" || r.return_type === "warranty") {
           const res3 = await issueExchangeStock({ ...r, status: "done" }, user);
