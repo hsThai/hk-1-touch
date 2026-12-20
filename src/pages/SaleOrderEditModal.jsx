@@ -209,6 +209,22 @@ export default function SaleOrderEditModal({ order, items, user, onClose, onSave
     return [...bySku, ...byName].slice(0, 12);
   }, [search, parts]);
 
+  // Đã có thay đổi chưa? (so với dữ liệu gốc của đơn)
+  const initialSig = useMemo(() => JSON.stringify((items || []).map(i => ({
+    id: i.id || "", part_id: i.part_id || "", qty: Number(i.qty) || 0, unit_price: Number(i.unit_price) || 0,
+  }))), [items]);
+  const currentSig = JSON.stringify(rows.map(r => ({
+    id: r.id || "", part_id: r.part_id || "", qty: Number(r.qty) || 0, unit_price: Number(r.unit_price) || 0,
+  })));
+  const dirty = currentSig !== initialSig || !!note.trim();
+
+  /** Đóng form: nếu đã sửa thì hỏi lại, tránh mất thay đổi do bấm ra ngoài */
+  function requestClose() {
+    if (saving) return;
+    if (dirty && !window.confirm("Đơn đang có thay đổi chưa lưu. Đóng và bỏ các thay đổi này?")) return;
+    onClose && onClose();
+  }
+
   const subtotal = rows.reduce((s, r) => s + (Number(r.qty) || 0) * (Number(r.unit_price) || 0), 0);
   const discount = Number(order.discount) || 0;
   const shipFee = Number(order.shipping_fee) || 0;
@@ -359,7 +375,7 @@ export default function SaleOrderEditModal({ order, items, user, onClose, onSave
   }
 
   return (
-    <div onClick={onClose}
+    <div onClick={requestClose}
       style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.5)", zIndex: 10000,
         display: "flex", alignItems: "center", justifyContent: "center", padding: 14 }}>
       <div onClick={e => e.stopPropagation()}
@@ -370,7 +386,7 @@ export default function SaleOrderEditModal({ order, items, user, onClose, onSave
           <div style={{ fontWeight: 900, fontSize: 16, color: "#1e1b4b" }}>
             Sửa đơn {order.order_code}
           </div>
-          <button onClick={onClose} style={{ border: "none", background: "#f3f4f6", borderRadius: "50%",
+          <button onClick={requestClose} title="Đóng" style={{ border: "none", background: "#f3f4f6", borderRadius: "50%",
             width: 30, height: 30, cursor: "pointer", fontSize: 16 }}>✕</button>
         </div>
         <div style={{ fontSize: 12, color: "#6b7280", marginBottom: 12 }}>
@@ -482,7 +498,7 @@ export default function SaleOrderEditModal({ order, items, user, onClose, onSave
         {err && <div style={{ color: "#dc2626", fontSize: 12.5, marginBottom: 8 }}>{err}</div>}
 
         <div style={{ display: "flex", gap: 8 }}>
-          <button onClick={onClose} disabled={saving}
+          <button onClick={requestClose} disabled={saving}
             style={{ flex: 1, height: 46, borderRadius: 12, border: "1.5px solid #e5e7eb",
               background: "#fff", color: "#6b7280", fontWeight: 800, fontSize: 14, cursor: "pointer" }}>
             Huỷ
