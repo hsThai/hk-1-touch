@@ -80,17 +80,27 @@ export default function CashierConfirmPage({ user, focusOrder, onFocusDone }) {
     if (!items[order.id]) await loadItems(order.id);
   }
 
-  // Đơn được chọn từ tab "Đơn hàng" → mở thẳng hộp thu tiền
+  // Đơn được chọn từ tab "Đơn hàng" / trang Quản lý đơn bán hàng → mở thẳng hộp thu tiền
   useEffect(() => {
     if (!focusOrder) return;
-    const inList = (list||[]).find(o => o.id === focusOrder.id);
-    const target = inList || focusOrder;
-    if (target?.status === "pending_payment" && canCollect) {
-      setTab("pending");
-      openConfirm(target);
-      loadItems(target.id);
-    }
-    onFocusDone && onFocusDone();
+    let cancelled = false;
+    (async () => {
+      let target = (list||[]).find(o => o.id === focusOrder.id) || focusOrder;
+      // Object chuyển sang có thể chỉ có id/mã đơn → nạp lại bản ghi đầy đủ (có total, giảm giá, HTTT...)
+      if (!target || target.total === undefined || target.total === null) {
+        try {
+          const r = await SaleOrder.list({ filter: `id="${focusOrder.id}"`, limit: 1 });
+          if (r && r[0]) target = r[0];
+        } catch {}
+      }
+      if (cancelled) return;
+      if (target?.status === "pending_payment" && canCollect) {
+        setTab("pending");
+        openConfirm(target);
+      }
+      onFocusDone && onFocusDone();
+    })();
+    return () => { cancelled = true; };
   }, [focusOrder]);
 
   function openConfirm(order){
@@ -104,18 +114,30 @@ export default function CashierConfirmPage({ user, focusOrder, onFocusDone }) {
     if(!confirming||!payMethod) return;
     setSubmitting(true);
     try{
-      await SaleOrder.update(confirming.id,{
+      // Đọc lại đơn mới nhất để không bao giờ ghi sổ quỹ sai số tiền
+      let ord = confirming;
+      try {
+        const fresh = await SaleOrder.list({ filter: `id="${confirming.id}"`, limit: 1 });
+        if (fresh && fresh[0]) ord = fresh[0];
+      } catch {}
+      if (!(Number(ord.total) > 0)) {
+        alert("Đơn này chưa có tổng tiền (0đ) nên không thể thu. Mở đơn kiểm tra lại hàng hoá trước khi thu tiền.");
+        setSubmitting(false);
+        return;
+      }
+      if (ord !== confirming) setConfirming(ord);
+      await SaleOrder.update(ord.id,{
         status:"completed",
         cashier_id:   user.id||"",
         cashier_name: user.full_name||user.name||"",
         payment_method: payMethod,
       });
-      logAction(user, "confirm_payment", "sale_order", confirming.id, `Thu tiền ${confirming.order_code}: ${confirming.total.toLocaleString("vi-VN")}đ (${payMethod})`);
+      logAction(user, "confirm_payment", "sale_order", ord.id, `Thu tiền ${ord.order_code}: ${ord.total.toLocaleString("vi-VN")}đ (${payMethod})`);
       // Quy trình 2026-10-09: mọi đơn đã thu tiền đều phải soạn/xuất kho (kể cả lấy tại quầy)
       {
         notifyRoles(["packer", "delivery"], {
-          title: `${({ pickup:"Đơn tại quầy cần soạn", staff:"Đơn NV giao cần soạn" })[confirming.delivery_type || ""] || "Đơn ĐVVC cần soạn"}: ${confirming.order_code}`,
-          message: `${({ pickup:"Khách lấy tại quầy · ", staff:"NV giao tận nơi · " })[confirming.delivery_type || ""] || "Gửi ĐVVC · "}${confirming.customer_name || "Khách lẻ"} · ${(confirming.total||0).toLocaleString("vi-VN")}đ${confirming.delivery_address ? " · " + confirming.delivery_address : ""}`,
+          title: `${({ pickup:"Đơn tại quầy cần soạn", staff:"Đơn NV giao cần soạn" })[ord.delivery_type || ""] || "Đơn ĐVVC cần soạn"}: ${ord.order_code}`,
+          message: `${({ pickup:"Khách lấy tại quầy · ", staff:"NV giao tận nơi · " })[ord.delivery_type || ""] || "Gửi ĐVVC · "}${ord.customer_name || "Khách lẻ"} · ${(ord.total||0).toLocaleString("vi-VN")}đ${ord.delivery_address ? " · " + ord.delivery_address : ""}`,
           order: confirming, type: "pack_ship", excludeId: user?.id || "",
         });
       }
@@ -123,22 +145,22 @@ export default function CashierConfirmPage({ user, focusOrder, onFocusDone }) {
         await DebtVoucher.create({
           voucher_code:"PT-BL-"+String(Date.now()).slice(-6),
           voucher_type:"receivable",party_type:"customer",
-          party_name:confirming.customer_name||"Khách lẻ",
-          origin_type:"sale_order",origin_id:confirming.id,origin_code:confirming.order_code,
-          total_amount:confirming.total,paid_amount:0,remaining:confirming.total,status:"open",
+          party_name:ord.customer_name||"Khách lẻ",
+          origin_type:"sale_order",origin_id:ord.id,origin_code:ord.order_code,
+          total_amount:ord.total,paid_amount:0,remaining:ord.total,status:"open",
           created_by_id:user.id,created_by_name:user.full_name||user.name||"",
         });
       } else {
         await CashJournal.create({
-          journal_date:today,entry_type:"receipt",amount:confirming.total,
-          ref_type:"sale_order",ref_id:confirming.id,ref_code:confirming.order_code,
-          description:"Thu tiền bán lẻ theo đơn "+(confirming.order_code||"")+" — "+(confirming.customer_name||"Khách lẻ"),
+          journal_date:today,entry_type:"receipt",amount:ord.total,
+          ref_type:"sale_order",ref_id:ord.id,ref_code:ord.order_code,
+          description:"Thu tiền bán lẻ theo đơn "+(ord.order_code||"")+" — "+(ord.customer_name||"Khách lẻ"),
           payment_method:payMethod,
           created_by_id:user.id,created_by_name:user.full_name||user.name||"",
         });
       }
       try{
-        const orderItems = items[confirming.id] || [];
+        const orderItems = items[ord.id] || [];
         await printSaleReceiptA5({...confirming,payment_method:payMethod,cashier_name:user.full_name||user.name||"",items:orderItems});
       }catch{}
       setConfirming(null);

@@ -109,6 +109,9 @@ function DetailContent({ detail, detailItems, onClose, user, onCollect, canColle
     try {
       sessionStorage.setItem("hk_collect_order", JSON.stringify({
         id: o.id, order_code: o.order_code, status: o.status || "pending_payment",
+        customer_name: o.customer_name || "", customer_phone: o.customer_phone || "",
+        total: Number(o.total) || 0, discount: Number(o.discount) || 0,
+        payment_method: o.payment_method || "cash", delivery_type: o.delivery_type || "",
       }));
     } catch {}
     const u = new URL(window.location.href);
