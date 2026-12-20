@@ -280,27 +280,19 @@ export default function SaleOrderEditModal({ order, items, user, onClose, onSave
         meta[k] = meta[k] || { part_id: r.part_id, part_name: r.part_name, sku: r.sku, unit_price: r.unit_price };
       }
 
-      // 2) Cập nhật bảng sale_order_items (nếu đơn lưu dạng bảng)
-      const hasTable = (items || []).some(i => i.id);
-      if (hasTable) {
-        const keepIds = new Set(rows.filter(r => r.id).map(r => r.id));
-        for (const it of (items || [])) {
-          if (it.id && !keepIds.has(it.id)) await SaleOrderItem.delete(it.id).catch(() => {});
-        }
+      // 2) Đồng bộ bảng sale_order_items: xoá hết dòng cũ rồi ghi lại theo danh sách đang sửa
+      //    (đơn có thể lưu song song snapshot items + bảng; phải khớp nhau để POS/in hoá đơn đọc đúng)
+      try {
+        const existing = await SaleOrderItem.listAll({ filter: `sale_order_id="${order.id}"` }).catch(() => []);
+        for (const r of (existing || [])) await SaleOrderItem.delete(r.id).catch(() => {});
         for (const r of rows) {
-          if (r.id) {
-            await SaleOrderItem.update(r.id, {
-              qty: r.qty, unit_price: r.unit_price, total_price: r.qty * r.unit_price,
-            }).catch(() => {});
-          } else {
-            await SaleOrderItem.create({
-              sale_order_id: order.id, sale_order_code: order.order_code,
-              part_id: r.part_id, part_name: r.part_name, sku: r.sku,
-              qty: r.qty, unit_price: r.unit_price, total_price: r.qty * r.unit_price,
-            }).catch(() => {});
-          }
+          await SaleOrderItem.create({
+            sale_order_id: order.id, sale_order_code: order.order_code,
+            part_id: r.part_id, part_name: r.part_name, sku: r.sku,
+            qty: r.qty, unit_price: r.unit_price, total_price: r.qty * r.unit_price,
+          }).catch(() => {});
         }
-      }
+      } catch (e) { console.warn("Đồng bộ sale_order_items lỗi:", e?.message || e); }
 
       // 3) Cập nhật đơn (kèm snapshot items để mở lại là thấy ngay)
       const snapshot = rows.map(r => ({
