@@ -272,6 +272,23 @@ export default function SaleOrderPage({ user }) {
     if (searchRes.length) loadStockInfo(searchRes);
   }, [sellWhIds.join(",")]);
 
+  // Quay lại tab/app sau khi kho nhập hàng → nạp lại tồn để bán được ngay
+  const searchResRef = React.useRef([]);
+  useEffect(() => { searchResRef.current = searchRes; }, [searchRes]);
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "hidden") return;
+      stockCache.current = {};
+      if (searchResRef.current.length) loadStockInfo(searchResRef.current);
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
+
   // Tồn BÁN ĐƯỢC = tồn các kho bán được (Kho BH + Kho Haravan)
   function sellableQty(part) {
     const info = stockMap[part.id];
