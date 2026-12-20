@@ -230,8 +230,11 @@ export default function SaleOrderPage({ user }) {
   }, []);
 
   // Lấy tồn kho các kho cho danh sách sản phẩm (1 lần cho cả danh sách tìm kiếm)
+  const STOCK_TTL = 20000; // tồn kho chỉ cache 20 giây để nhập hàng xong là bán được ngay
   async function loadStockInfo(parts) {
-    const need = (parts || []).map(x => x.id).filter(id => id && !stockCache.current[id]);
+    const now = Date.now();
+    const need = (parts || []).map(x => x.id)
+      .filter(id => id && (!stockCache.current[id] || (now - (stockCache.current[id]._at || 0)) > STOCK_TTL));
     if (need.length === 0) return;
     try {
       const filter = need.map(id => `part_id="${id}"`).join(" || ");
@@ -253,10 +256,11 @@ export default function SaleOrderPage({ user }) {
         .sort((a, b) => (b.qty - a.qty) || a.name.localeCompare(b.name, "vi"));
       Object.keys(grouped).forEach(id => {
         grouped[id].others = othersFor(grouped[id].byWh);
+        grouped[id]._at = now;
         stockCache.current[id] = grouped[id];
       });
       need.forEach(id => {
-        if (!stockCache.current[id]) stockCache.current[id] = { bh: 0, others: othersFor({}), byWh: {}, hasLedger: false };
+        if (!stockCache.current[id]) stockCache.current[id] = { bh: 0, others: othersFor({}), byWh: {}, hasLedger: false, _at: now };
       });
       setStockMap({ ...stockCache.current });
     } catch {}
@@ -532,6 +536,7 @@ export default function SaleOrderPage({ user }) {
       setLastOrder({ ...so, order_code: orderCode, items: itemsPayload, subtotal, discount: discount||0, shipping_fee: shipFee, total,
         payment_method: payMethod, customer_name: custName, customer_phone: custPhone });
       setCart([]); setCustName(""); setCustPhone(""); setDiscount(0); setShippingFee(0); setDeliveryAddress(""); setDeliveryType("pickup"); setPayMethod(""); setCashAmt(0); setTransferAmt(0);
+      stockCache.current = {}; // bán xong → xoá cache tồn để số liệu tươi ngay
       showToast("✅ Bán hàng thành công!");
       loadTodayOrders();
     } catch(e) {
@@ -781,8 +786,8 @@ export default function SaleOrderPage({ user }) {
             borderRadius:12, zIndex:50, boxShadow:"0 8px 24px rgba(0,0,0,.12)", maxHeight:320, overflowY:"auto" }}>
             {searchRes.map(p => (
               <div key={p.id} onClick={()=>addToCart(p)}
-                style={{ padding:"12px 16px", cursor:p.stock_qty>0?"pointer":"not-allowed",
-                  borderBottom:"1px solid #f3f4f6", opacity:p.stock_qty>0?1:0.5,
+                style={{ padding:"12px 16px", cursor:(p._combo ? Number(p.stock_qty||0) : sellableQty(p))>0?"pointer":"not-allowed",
+                  borderBottom:"1px solid #f3f4f6", opacity:(p._combo ? Number(p.stock_qty||0) : sellableQty(p))>0?1:0.5,
                   display:"flex", justifyContent:"space-between", alignItems:"center" }}>
                 <div style={{ display:"flex", alignItems:"center", gap:10, minWidth:0 }}>
                   <ProductThumb partId={p.id} sku={p.sku} size={44} zoom={false} />
