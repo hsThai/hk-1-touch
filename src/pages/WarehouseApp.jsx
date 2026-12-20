@@ -851,7 +851,15 @@ function WarehouseImport({ user }) {
   async function loadImports() {
     setLoading(true);
     try {
-      const data = await StockImport.list({ sort:"-id", limit:50 });
+      const all = await StockImport.listAll({}).catch(() => []);
+      // Sắp xếp theo NGÀY NHẬP: mới nhất lên trên (created_date, thiếu thì dùng confirmed_at)
+      const timeOf = (i) => {
+        const raw = i.created_date || i.confirmed_at || "";
+        if (!raw) return 0;
+        const t = new Date(String(raw).replace(" ", "T")).getTime();
+        return isNaN(t) ? 0 : t;
+      };
+      const data = (all || []).slice().sort((a, b) => (timeOf(b) - timeOf(a)) || String(b.id).localeCompare(String(a.id)));
       setImports(data);
       // Điều hướng từ "Việc của tôi": mở thẳng chi tiết phiếu nhập theo mã
       const nav = window.__hkNavFocus;
