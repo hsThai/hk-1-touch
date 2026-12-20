@@ -300,8 +300,7 @@ export function ReturnForm({ user, onSave, onClose, initialData, orderItems, edi
 
   async function save() {
     if (!form.customer_name.trim()) { alert("Nhập tên khách hàng"); return; }
-    if (!form.product_name.trim())  { alert("Nhập tên sản phẩm/dịch vụ"); return; }
-    // Đơn gốc có danh sách hàng → bắt buộc tick chọn hàng khách trả về
+    // Đơn gốc có danh sách hàng → bắt buộc tick chọn hàng khách trả về (kiểm tra trước vì chọn hàng sẽ tự điền tên)
     if (!editRecord && allItems.length > 0) {
       const chosen = Object.values(picked).filter(p => p?.checked);
       if (chosen.length === 0) { alert("Chọn ít nhất 1 sản phẩm khách trả về"); return; }
@@ -314,6 +313,7 @@ export function ReturnForm({ user, onSave, onClose, initialData, orderItems, edi
       });
       if (over) { alert("Số lượng trả về vượt quá số lượng còn được trả của đơn gốc (đã trừ các lần đổi trả trước)"); return; }
     }
+    if (!form.product_name.trim())  { alert("Nhập tên sản phẩm/dịch vụ"); return; }
     setSaving(true);
     try {
       const { token } = getAuth();
