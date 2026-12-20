@@ -2,7 +2,7 @@
 /* v4-loginv2-real-db */
 import React, { lazy, Suspense, useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import { ViDateInput } from "../components/ViDate.jsx";
-import { RepairChat, Notification, Staff, RepairOrder, Customer, SparePart, StockExportRequest, StockImport, StockImportItem, StockLedger, ActionLog, getPbUrl, getAuth, logHistory, logAction, DebtVoucher, CashJournal } from "./pb.jsx";
+import { RepairChat, Notification, Staff, RepairOrder, Customer, SparePart, StockExportRequest, StockImport, StockImportItem, StockLedger, ActionLog, getPbUrl, getAuth, logHistory, logAction, DebtVoucher, CashJournal, SaleOrder } from "./pb.jsx";
 import { uploadFile } from "./pb.jsx";
 import { getNotifSound } from "./notifUtils.js";
 const SparePartModal = lazy(() => import("./SparePartModal").catch(() => ({ default: ({ onClose }) => (
@@ -2257,6 +2257,7 @@ function MainAppContent({ onUserChange }) {
     const [loading, setLoading]       = useState(true);
     const [detail, setDetail]         = useState(null);
     const [custOrders, setCustOrders] = useState([]);
+    const [custBuys, setCustBuys]     = useState([]);
 
     useEffect(() => {
       Customer.listAll({ sort:"-id" })
@@ -2266,11 +2267,34 @@ function MainAppContent({ onUserChange }) {
     }, []);
 
     async function openDetail(c) {
-      setDetail(c);
+      setDetail(c); setCustOrders([]); setCustBuys([]);
       try {
-        const ords = await RepairOrder.filter({ customer_phone: c.phone });
-        setCustOrders((ords||[]).sort((a,b)=>new Date(b.created_date||b.created)-new Date(a.created_date||a.created)));
-      } catch { setCustOrders([]); }
+        // Lấy cả đơn sửa chữa + đơn mua, so khớp SĐT linh hoạt (bỏ dấu/khoảng trắng, so 9 số cuối)
+        const digits = String(c.phone || "").replace(/\D/g, "");
+        const tail = digits.slice(-9);
+        const escQ = (v) => String(v || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+        const parts = [];
+        if (c.phone) parts.push(`customer_phone~"${escQ(c.phone)}"`);
+        if (tail && tail.length >= 7) parts.push(`customer_phone~"${tail}"`);
+        const f = parts.join(" || ");
+        const [sc, sale] = await Promise.all([
+          (f ? RepairOrder.listAll({ filter:f }) : RepairOrder.listAll({})).catch(()=>[]),
+          (f ? SaleOrder.listAll({ filter:f }) : SaleOrder.listAll({})).catch(()=>[]),
+        ]);
+        const norm = (v) => String(v || "").replace(/\D/g, "");
+        const same = (a, b) => {
+          const x = norm(a), y = norm(b);
+          if (!x || !y) return false;
+          if (x === y) return true;
+          return x.length >= 9 && y.length >= 9 && x.slice(-9) === y.slice(-9);
+        };
+        const nameLc = String(c.full_name || "").trim().toLowerCase();
+        const keep = (o) => same(o.customer_phone, c.phone)
+          || (!!nameLc && String(o.customer_name || "").trim().toLowerCase() === nameLc);
+        const dOf = (o) => new Date(o.received_date || o.created_date || o.created || 0).getTime();
+        setCustOrders((sc||[]).filter(keep).sort((a,b)=>dOf(b)-dOf(a)));
+        setCustBuys((sale||[]).filter(keep).sort((a,b)=>dOf(b)-dOf(a)));
+      } catch { setCustOrders([]); setCustBuys([]); }
     }
 
     const filtered = custs.filter(c =>
@@ -2301,7 +2325,7 @@ function MainAppContent({ onUserChange }) {
             </div>
           </div>
         </div>
-        <div style={{ fontWeight:700, fontSize:14, marginBottom:8 }}>Lịch sử sửa chữa ({custOrders.length})</div>
+        <div style={{ fontWeight:700, fontSize:14, marginBottom:8 }}>🔧 Lịch sử sửa chữa ({custOrders.length})</div>
         {custOrders.length===0 && <div style={{ textAlign:"center", color:"#9ca3af", padding:20 }}>Chưa có đơn nào</div>}
         {custOrders.map(o => (
           <div key={o.id} style={{ background:"#fff", borderRadius:12, padding:12, marginBottom:8, boxShadow:"0 1px 4px rgba(0,0,0,.05)" }}>
@@ -2316,6 +2340,29 @@ function MainAppContent({ onUserChange }) {
                 : "Chưa báo giá"}
             </div>
             <div style={{ fontSize:11, color:"#9ca3af" }}>{new Date(o.created_date||o.created).toLocaleDateString("vi-VN")}</div>
+          </div>
+        ))}
+
+        <div style={{ fontWeight:700, fontSize:14, margin:"14px 0 8px" }}>
+          🛒 Lịch sử mua hàng ({custBuys.length})
+          {custBuys.length > 0 && (
+            <span style={{ float:"right", color:"#059669" }}>
+              {custBuys.reduce((t,b)=>t+(Number(b.total)||0),0).toLocaleString("vi-VN")}đ
+            </span>
+          )}
+        </div>
+        {custBuys.length===0 && <div style={{ textAlign:"center", color:"#9ca3af", padding:20 }}>Chưa có đơn mua nào</div>}
+        {custBuys.map(b => (
+          <div key={b.id} style={{ background:"#f0fdf4", borderRadius:12, padding:12, marginBottom:8, boxShadow:"0 1px 4px rgba(0,0,0,.05)" }}>
+            <div style={{ display:"flex", justifyContent:"space-between" }}>
+              <div style={{ fontWeight:700, fontSize:13, color:"#059669" }}>{b.order_code||b.id}</div>
+              <div style={{ fontSize:12, fontWeight:800, color:"#065f46" }}>{(Number(b.total)||0).toLocaleString("vi-VN")}đ</div>
+            </div>
+            <div style={{ fontSize:12, color:"#6b7280", marginTop:4 }}>
+              {b.payment_method === "credit" ? "Ghi nợ" : b.payment_method === "transfer" ? "Chuyển khoản" : "Tiền mặt"}
+              {b.status === "pending_payment" ? " · Chờ thu tiền" : b.status === "completed" ? " · Đã thu" : ""}
+            </div>
+            <div style={{ fontSize:11, color:"#9ca3af" }}>{new Date(b.created_date||b.created||0).toLocaleDateString("vi-VN")}</div>
           </div>
         ))}
       </div>

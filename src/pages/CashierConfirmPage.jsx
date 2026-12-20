@@ -2,7 +2,7 @@
 // HK One Touch
 import React, { useState, useEffect } from "react";
 import { HintDot } from "../components/HintSystem.jsx";
-import { SaleOrder, SaleOrderItem, CashJournal, DebtVoucher, getLocalDate, getPbUrl, getAuth, logAction, notifyRoles, sortNewestFirst, receiveReturnStock, issueExchangeStock } from "./pb.jsx";
+import { SaleOrder, SaleOrderItem, Customer, CashJournal, DebtVoucher, getLocalDate, getPbUrl, getAuth, logAction, notifyRoles, sortNewestFirst, receiveReturnStock, issueExchangeStock } from "./pb.jsx";
 import { printSaleReceiptA5 } from "../utils/printClient.js";
 import { usePermission } from "./PermissionContext.jsx";
 
@@ -126,6 +126,26 @@ export default function CashierConfirmPage({ user, focusOrder, onFocusDone }) {
         return;
       }
       if (ord !== confirming) setConfirming(ord);
+      // Cộng dồn thống kê khách hàng (số đơn + tổng chi) để thẻ khách hàng đồng bộ
+      try {
+        const ph = String(ord.customer_phone || "").trim();
+        const digits = ph.replace(/\D/g, "");
+        if (digits.length >= 8) {
+          const cs = await Customer.list({ filter: `phone~"${digits.slice(-9)}"`, limit: 5 }).catch(()=>[]);
+          const hit = (cs||[]).find(x => String(x.phone||"").replace(/\D/g,"").slice(-9) === digits.slice(-9));
+          if (hit) {
+            await Customer.update(hit.id, {
+              total_orders: (Number(hit.total_orders)||0) + 1,
+              total_spent:  (Number(hit.total_spent)||0) + (Number(ord.total)||0),
+            }).catch(()=>{});
+          } else {
+            await Customer.create({
+              full_name: ord.customer_name || "Khách lẻ", phone: ph,
+              total_orders: 1, total_spent: Number(ord.total)||0,
+            }).catch(()=>{});
+          }
+        }
+      } catch {}
       await SaleOrder.update(ord.id,{
         status:"completed",
         cashier_id:   user.id||"",

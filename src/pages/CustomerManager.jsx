@@ -1,11 +1,22 @@
 /* v1774860462-1148 */
 import { useState, useEffect } from "react";
-import { Customer, RepairOrder, logAction } from "./pb.jsx";
+import { Customer, RepairOrder, SaleOrder, logAction } from "./pb.jsx";
 import CustomerImportExportModal from "./CustomerImportExportModal.jsx";
 import { usePermission } from "./PermissionContext.jsx";
 import { useUnsaved } from "../utils/unsavedGuard.jsx";
 
 const EMPTY = { full_name:"", phone:"", address:"", note:"" };
+
+/** So khớp SĐT linh hoạt: bỏ khoảng trắng/dấu, chấp nhận lệch đầu số, so 9 số cuối */
+const normPhone = (v) => String(v || "").replace(/\D/g, "");
+function phoneMatches(a, b) {
+  const x = normPhone(a), y = normPhone(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  if (x.length >= 9 && y.length >= 9) return x.slice(-9) === y.slice(-9);
+  return false;
+}
+const esc = (v) => String(v || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 
 export default function CustomerManager({ onSelectCustomer, user }) {
   const [list, setList]   = useState([]);
@@ -19,6 +30,7 @@ export default function CustomerManager({ onSelectCustomer, user }) {
   const [err, setErr]         = useState("");
   const [detail, setDetail]   = useState(null); // customer history
   const [orders, setOrders]   = useState([]);
+  const [buys, setBuys]       = useState([]);   // lịch sử mua hàng
   const [toast, setToast]     = useState("");
   const [showImportExport, setShowImportExport] = useState(false);
   const { can: canPerm } = usePermission();
@@ -39,11 +51,25 @@ export default function CustomerManager({ onSelectCustomer, user }) {
   }
 
   async function openDetail(c) {
-    setDetail(c);
+    setDetail(c); setOrders([]); setBuys([]);
     try {
-      const ords = await RepairOrder.filter({ customer_phone: c.phone });
-      setOrders(ords.sort((a,b) => new Date(b.created||b.created_date)-new Date(a.created||a.created_date)));
-    } catch { setOrders([]); }
+      // Tìm cả đơn sửa chữa và đơn bán theo SĐT (so khớp linh hoạt, không phụ thuộc định dạng)
+      const tail = normPhone(c.phone).slice(-9);
+      const parts = [];
+      if (c.phone) parts.push(`customer_phone~"${esc(c.phone)}"`);
+      if (tail && tail.length >= 7) parts.push(`customer_phone~"${tail}"`);
+      const f = parts.join(" || ");
+      const [sc, sale] = await Promise.all([
+        (f ? RepairOrder.listAll({ filter:f }) : RepairOrder.listAll({})).catch(()=>[]),
+        (f ? SaleOrder.listAll({ filter:f }) : SaleOrder.listAll({})).catch(()=>[]),
+      ]);
+      const nameLc = String(c.full_name || "").trim().toLowerCase();
+      const keep = (o) => phoneMatches(o.customer_phone, c.phone)
+        || (!!nameLc && String(o.customer_name || "").trim().toLowerCase() === nameLc);
+      const dOf = (o) => new Date(o.received_date || o.created_date || o.created || 0).getTime();
+      setOrders((sc || []).filter(keep).sort((a,b)=>dOf(b)-dOf(a)));
+      setBuys((sale || []).filter(keep).sort((a,b)=>dOf(b)-dOf(a)));
+    } catch { setOrders([]); setBuys([]); }
   }
 
   function openAdd()  { setForm(EMPTY); setErr(""); setModal({ mode:"add" }); }
@@ -203,7 +229,7 @@ export default function CustomerManager({ onSelectCustomer, user }) {
               </div>
               <button onClick={()=>setDetail(null)} style={{ background:"#f3f4f6", border:"none", width:32, height:32, borderRadius:"50%", cursor:"pointer", fontSize:14 }}>✕</button>
             </div>
-            <div style={{ fontSize:14, fontWeight:700, color:"#374151", marginBottom:10 }}>Lịch sử sửa chữa ({orders.length} đơn)</div>
+            <div style={{ fontSize:14, fontWeight:700, color:"#374151", marginBottom:10 }}>🔧 Lịch sử sửa chữa ({orders.length} đơn)</div>
             {orders.length===0 ? (
               <div style={{ textAlign:"center", padding:24, color:"#9ca3af" }}>Chưa có đơn nào</div>
             ) : orders.map(o => (
@@ -217,6 +243,32 @@ export default function CustomerManager({ onSelectCustomer, user }) {
                 <div style={{ display:"flex", justifyContent:"space-between", marginTop:6, fontSize:12, color:"#9ca3af" }}>
                   <span>{o.received_date ? new Date(o.received_date).toLocaleDateString("vi-VN") : new Date(o.created||o.created_date).toLocaleDateString("vi-VN")}</span>
                   {o.final_cost > 0 && <span style={{ fontWeight:700, color:"#065f46" }}>{o.final_cost?.toLocaleString()}đ</span>}
+                </div>
+              </div>
+            ))}
+
+            <div style={{ fontSize:14, fontWeight:700, color:"#374151", margin:"14px 0 10px" }}>
+              🛒 Lịch sử mua hàng ({buys.length} đơn)
+              {buys.length > 0 && (
+                <span style={{ float:"right", fontSize:13, color:"#059669" }}>
+                  {buys.reduce((t,b)=>t+(Number(b.total)||0),0).toLocaleString("vi-VN")}đ
+                </span>
+              )}
+            </div>
+            {buys.length === 0 ? (
+              <div style={{ textAlign:"center", padding:16, color:"#9ca3af" }}>Chưa có đơn mua nào</div>
+            ) : buys.map(b => (
+              <div key={b.id} style={{ background:"#f0fdf4", borderRadius:12, padding:12, marginBottom:8, border:"1px solid #dcfce7" }}>
+                <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center" }}>
+                  <span style={{ fontWeight:800, color:"#059669", fontSize:14 }}>{b.order_code}</span>
+                  <span style={{ fontSize:12, fontWeight:800, color:"#065f46" }}>{(Number(b.total)||0).toLocaleString("vi-VN")}đ</span>
+                </div>
+                <div style={{ fontSize:12, color:"#6b7280", marginTop:4 }}>
+                  {b.payment_method === "credit" ? "Ghi nợ" : b.payment_method === "transfer" ? "Chuyển khoản" : "Tiền mặt"}
+                  {b.status === "pending_payment" ? " · Chờ thu tiền" : b.status === "completed" ? " · Đã thu" : ""}
+                </div>
+                <div style={{ fontSize:12, color:"#9ca3af", marginTop:2 }}>
+                  {new Date(b.created_date || b.created || 0).toLocaleDateString("vi-VN")}
                 </div>
               </div>
             ))}

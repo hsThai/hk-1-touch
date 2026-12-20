@@ -448,6 +448,21 @@ export default function SaleOrderPage({ user }) {
         })));
       } catch(e) { console.warn("Lỗi tạo items:", e.message); }
 
+      // Bước 2b: Đồng bộ danh bạ khách hàng (bán hàng cũng phải có thẻ khách như sửa chữa)
+      try {
+        const ph = String(custPhone || "").trim();
+        const digits = ph.replace(/\D/g, "");
+        if (digits.length >= 8) {
+          const cs = await Customer.list({ filter: `phone~"${digits.slice(-9)}"`, limit: 5 }).catch(()=>[]);
+          const hit = (cs||[]).find(x => String(x.phone||"").replace(/\D/g,"").slice(-9) === digits.slice(-9));
+          if (!hit) {
+            await Customer.create({ full_name: custName.trim() || "Khách lẻ", phone: ph });
+          } else if (custName.trim() && hit.full_name !== custName.trim()) {
+            // giữ tên cũ nếu khách đã có trong danh bạ
+          }
+        }
+      } catch (e) { console.warn("Đồng bộ khách hàng lỗi:", e?.message || e); }
+
       // Bước 3: Trừ stock + tạo movement
       for (const item of cart) {
         if (item.is_combo) {
