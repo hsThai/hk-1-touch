@@ -102,6 +102,22 @@ function DetailContent({ detail, detailItems, onClose, user, onCollect, canColle
   const canEdit   = !!can("pos_orders","edit");     // sửa đơn: thêm/bớt hàng
   const canDelete = !!can("pos_orders","delete");   // xoá đơn
   const locked    = isOrderLocked(detail);          // đã giao / đã huỷ thì khoá
+  /** Bấm Thu tiền: nếu đang ở trong POS thì chuyển tab ngay,
+   *  nếu mở từ menu "Quản lý đơn bán hàng" thì sang trang Thu ngân › Thu tiền và mở sẵn đơn này */
+  function goCollect(o) {
+    if (onCollect) { onCollect(o); return; }
+    try {
+      sessionStorage.setItem("hk_collect_order", JSON.stringify({
+        id: o.id, order_code: o.order_code, status: o.status || "pending_payment",
+      }));
+    } catch {}
+    const u = new URL(window.location.href);
+    u.search = new URLSearchParams({ p: "cashier_home", t: "confirm" }).toString();
+    window.location.href = u.toString();
+  }
+
+  const notCollected = detail.status === "pending_payment"; // chưa thu tiền = chưa giao hàng
+  const collected    = detail.status === "completed";       // đã thu tiền
   const [showEdit, setShowEdit] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -263,14 +279,14 @@ function DetailContent({ detail, detailItems, onClose, user, onCollect, canColle
 
       {/* Block 5 — Actions */}
       <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
-        {canEdit && !locked && (
+        {canEdit && !locked && notCollected && (
           <button onClick={()=>setShowEdit(true)}
             style={{...actBtn, border:"1.5px solid #c4b5fd", background:"#faf5ff", color:"#6d28d9"}}>
             <span className="material-icons" style={{...actIcon}}>edit</span>
             Sửa đơn
           </button>
         )}
-        {canDelete && !locked && (
+        {canDelete && !locked && notCollected && (
           <button disabled={deleting} onClick={async ()=>{
               if (!window.confirm(`Xoá hẳn đơn ${detail.order_code}? Tồn kho sẽ được hoàn lại và không khôi phục được.`)) return;
               setDeleting(true);
@@ -287,7 +303,7 @@ function DetailContent({ detail, detailItems, onClose, user, onCollect, canColle
           </button>
         )}
         {detail.status === "pending_payment" && canCollect && (
-          <button onClick={()=>onCollect && onCollect(detail)}
+          <button onClick={()=>goCollect(detail)}
             style={{...actBtn, border:"1.5px solid #047857", background:"linear-gradient(135deg,#059669,#047857)", color:"#fff"}}>
             <span className="material-icons" style={{...actIcon}}>payments</span>
             Thu tiền
@@ -301,8 +317,14 @@ function DetailContent({ detail, detailItems, onClose, user, onCollect, canColle
           </button>
         )}
         {canReturn && (
-          <button onClick={()=>setShowReturnForm(true)}
-            style={{...actBtn, border:"1.5px solid #fde68a", background:"#fffbeb", color:"#b45309"}}>
+          <button onClick={()=>{ if (!collected) return; setShowReturnForm(true); }}
+            disabled={!collected}
+            title={collected ? "Đổi trả hàng" : "Đơn chưa thu tiền nên chưa thể đổi trả"}
+            style={{...actBtn, border:"1.5px solid #fde68a",
+              background: collected ? "#fffbeb" : "#f9fafb",
+              color: collected ? "#b45309" : "#c4c4c4",
+              opacity: collected ? 1 : 0.6,
+              cursor: collected ? "pointer" : "not-allowed"}}>
             <span className="material-icons" style={{...actIcon}}>swap_horiz</span>
             Đổi Trả
           </button>

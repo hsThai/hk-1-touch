@@ -514,6 +514,20 @@ export default function CashierApp({ user, onNotif, onQRScan, notifCount=0, forc
     if (NAV_TABS.length && !NAV_TABS.some(t => t.key === tab)) setTab(NAV_TABS[0].key);
   }, [NAV_TABS]);
 
+  // Nhận đơn cần thu tiền do trang "Quản lý đơn bán hàng" chuyển sang (sessionStorage)
+  useEffect(() => {
+    let raw = null;
+    try { raw = sessionStorage.getItem("hk_collect_order"); sessionStorage.removeItem("hk_collect_order"); } catch {}
+    if (!raw) return;
+    try {
+      const o = JSON.parse(raw);
+      if (o && o.id) {
+        setCollectFocus({ id: o.id, order_code: o.order_code, status: o.status || "pending_payment" });
+        setTab("confirm");
+      }
+    } catch {}
+  }, []);
+
   // forceTab từ MainApp (MyTasksPage "Chờ thu" → "confirm")
   useEffect(() => {
     if(forceTab && NAV_TABS.some(t => t.key === forceTab)) {
