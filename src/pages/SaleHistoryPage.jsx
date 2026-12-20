@@ -6,6 +6,7 @@ import { usePermission } from "./PermissionContext.jsx";
 import { printSaleReceiptA5, previewSaleReceipt } from "../utils/printClient.js";
 import { buildWorkbook, buildConditions } from "../utils/excelExport.js";
 import ExportConfirmModal, { buildExcelResult } from "./ExportConfirm.jsx";
+import SaleOrderEditModal, { deleteSaleOrder, isOrderLocked } from "./SaleOrderEditModal.jsx";
 
 const ReturnFormLazy = lazy(() =>
   import("./ReturnOrderPage.jsx").then(m => ({ default: m.ReturnForm }))
@@ -87,7 +88,7 @@ function CopyCodeButton({ code, size = 16 }) {
   );
 }
 
-function DetailContent({ detail, detailItems, onClose, user, onCollect, canCollect }) {
+function DetailContent({ detail, detailItems, onClose, user, onCollect, canCollect, onReload }) {
   // Nút hành động: cùng chiều cao, cùng cỡ chữ, chia đều bề ngang
   const actBtn = { flex:"1 1 0", minWidth:108, height:44, borderRadius:12, fontSize:13.5, fontWeight:800,
     cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", gap:6,
@@ -98,6 +99,11 @@ function DetailContent({ detail, detailItems, onClose, user, onCollect, canColle
   const [showReturnForm, setShowReturnForm] = useState(false);
   const { can } = usePermission();
   const canReturn = !!can("return_order","create"); // theo phan quyen
+  const canEdit   = !!can("pos_orders","edit");     // sửa đơn: thêm/bớt hàng
+  const canDelete = !!can("pos_orders","delete");   // xoá đơn
+  const locked    = isOrderLocked(detail);          // đã giao / đã huỷ thì khoá
+  const [showEdit, setShowEdit] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   return (
     <div style={{ padding: 24 }}>
@@ -257,6 +263,29 @@ function DetailContent({ detail, detailItems, onClose, user, onCollect, canColle
 
       {/* Block 5 — Actions */}
       <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
+        {canEdit && !locked && (
+          <button onClick={()=>setShowEdit(true)}
+            style={{...actBtn, border:"1.5px solid #c4b5fd", background:"#faf5ff", color:"#6d28d9"}}>
+            <span className="material-icons" style={{...actIcon}}>edit</span>
+            Sửa đơn
+          </button>
+        )}
+        {canDelete && !locked && (
+          <button disabled={deleting} onClick={async ()=>{
+              if (!window.confirm(`Xoá hẳn đơn ${detail.order_code}? Tồn kho sẽ được hoàn lại và không khôi phục được.`)) return;
+              setDeleting(true);
+              try {
+                await deleteSaleOrder({ order: detail, items: detailItems, user });
+                setDeleting(false);
+                onReload && onReload();
+                onClose && onClose();
+              } catch(e) { setDeleting(false); alert("Lỗi xoá đơn: " + (e?.message || e)); }
+            }}
+            style={{...actBtn, border:"1.5px solid #fecaca", background:"#fef2f2", color:"#dc2626"}}>
+            <span className="material-icons" style={{...actIcon}}>delete_forever</span>
+            {deleting ? "Đang xoá..." : "Xoá đơn"}
+          </button>
+        )}
         {detail.status === "pending_payment" && canCollect && (
           <button onClick={()=>onCollect && onCollect(detail)}
             style={{...actBtn, border:"1.5px solid #047857", background:"linear-gradient(135deg,#059669,#047857)", color:"#fff"}}>
@@ -279,6 +308,16 @@ function DetailContent({ detail, detailItems, onClose, user, onCollect, canColle
           </button>
         )}
       </div>
+
+      {showEdit && (
+        <SaleOrderEditModal
+          order={detail}
+          items={detailItems}
+          user={user}
+          onClose={()=>setShowEdit(false)}
+          onSaved={()=>{ onReload && onReload(); }}
+        />
+      )}
 
       {showReturnForm && (
         <Suspense fallback={null}>
@@ -379,9 +418,13 @@ export default function SaleHistoryPage({ user, onCollect }) {
     setDetail(o);
     setDetailItems([]);
     try {
-      // Ưu tiên field items (json snapshot) nếu có
-      if (o.items && Array.isArray(o.items) && o.items.length > 0) {
-        setDetailItems(o.items);
+      // Ưu tiên field items (json snapshot) nếu có — hỗ trợ cả dạng chuỗi JSON
+      let snap = o.items;
+      if (typeof snap === "string" && snap.trim()) {
+        try { snap = JSON.parse(snap); } catch { snap = null; }
+      }
+      if (Array.isArray(snap) && snap.length > 0) {
+        setDetailItems(snap);
       } else {
         const items = await SaleOrderItem.filter({ sale_order_id: o.id });
         setDetailItems(items || []);
@@ -389,6 +432,14 @@ export default function SaleHistoryPage({ user, onCollect }) {
     } catch { setDetailItems([]); }
   }
 
+  async function reloadDetail() {
+    if (!detail) return;
+    try {
+      const fresh = await SaleOrder.list({ filter: `id="${detail.id}"`, limit: 1 });
+      if (fresh && fresh[0]) { await openDetail(fresh[0]); return; }
+    } catch {}
+    closeDetail();
+  }
   function closeDetail() { setDetail(null); setDetailItems([]); }
 
   async function handleConfirmFromHistory(order) {
@@ -674,7 +725,7 @@ export default function SaleHistoryPage({ user, onCollect }) {
             {detail ? (
               <div style={{ background:"#fff", border:"1.5px solid #e5e7eb", borderRadius:20,
                 maxHeight:"calc(100vh - 60px)", overflowY:"auto" }}>
-                <DetailContent detail={detail} detailItems={detailItems} onClose={closeDetail} user={user} onCollect={onCollect} canCollect={canCollect} />
+                <DetailContent detail={detail} detailItems={detailItems} onClose={closeDetail} user={user} onCollect={onCollect} onReload={reloadDetail} canCollect={canCollect} />
               </div>
             ) : (
               <div style={{ background:"#f9fafb", borderRadius:16, border:"1.5px dashed #e5e7eb",
@@ -694,7 +745,7 @@ export default function SaleHistoryPage({ user, onCollect }) {
           <div style={{ background:"#fff", borderRadius:"20px 20px 0 0", width:"100%",
             maxHeight:"90vh", overflowY:"auto" }}
             onClick={e=>e.stopPropagation()}>
-            <DetailContent detail={detail} detailItems={detailItems} onClose={closeDetail} user={user} onCollect={onCollect} canCollect={canCollect} />
+            <DetailContent detail={detail} detailItems={detailItems} onClose={closeDetail} user={user} onCollect={onCollect} onReload={reloadDetail} canCollect={canCollect} />
           </div>
         </div>
       )}
