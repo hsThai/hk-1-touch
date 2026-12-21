@@ -370,6 +370,7 @@ export default function SaleHistoryPage({ user, onCollect }) {
   const { can: canPerm } = usePermission();
   const canExportSale = !!canPerm("sale_order","export");
   const [exportDone, setExportDone] = useState(null);
+  const [exporting, setExporting]   = useState(false);
   const canEditOrd = !!canPerm("pos_orders","edit"); // Sửa / Huỷ / Xác nhận đơn nháp
   const canCollect = !!canPerm("pos_collect","approve"); // Thu tiền đơn chờ thanh toán
   const [orders, setOrders]           = useState([]);
@@ -522,35 +523,74 @@ export default function SaleHistoryPage({ user, onCollect }) {
 
   const PM_LABEL = { cash:"Tiền mặt", transfer:"Chuyển khoản", card:"Thẻ", combo:"Kết hợp", credit:"Ghi nợ" };
   const ST_LABEL = { completed:"Hoàn thành", pending_payment:"Chờ thu tiền", draft:"Báo giá / Tạm", cancelled:"Đã hủy", credit:"Ghi nợ" };
-  function exportExcel() {
-    const data = filtered.map(o => ({
-      "Mã đơn": o.order_code || "",
-      "Ngày": String(o.created_date || o.created || "").slice(0,16).replace("T"," "),
-      "Khách hàng": o.customer_name || "",
-      "SĐT": o.customer_phone || "",
-      "Thu ngân": o.cashier_name || "",
-      "HT thanh toán": PM_LABEL[o.payment_method] || o.payment_method || "",
-      "Trạng thái": ST_LABEL[o.status] || o.status || "",
-      "Tổng tiền": o.total || 0,
-    }));
-    data.push({ "Mã đơn":"", "Ngày":"", "Khách hàng":"", "SĐT":"", "Thu ngân":"",
-      "HT thanh toán":"TỔNG CỘNG", "Trạng thái":"", "Tổng tiền": totalRevenue });
-    // Xuất Excel có định dạng chuẩn: tiêu đề, thông tin xuất, kẻ viền, tổng cộng
-    const headers = ["Mã đơn","Ngày","Khách hàng","SĐT","Thu ngân","HT thanh toán","Trạng thái","Tổng tiền"];
-    const rows = data.map(o => headers.map(h => o[h]));
-    const { wb, fileName } = buildWorkbook({
-      fileName: `don-ban-hang_${new Date().toISOString().slice(0,10)}`,
-      sheetName: "Đơn bán hàng",
-      title: "DANH SÁCH ĐƠN BÁN HÀNG",
-      conditions: buildConditions(user, [
-        `Số đơn: ${filtered.length}`,
-        `Tổng doanh thu: ${totalRevenue.toLocaleString("vi-VN")}đ`,
-      ]),
-      rows: [headers, ...rows],
-      widths: [16,17,24,13,16,14,15,13],
-      numberCols: [7],
-    });
-    setExportDone(buildExcelResult(wb, fileName));
+  async function exportExcel() {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      // Tải toàn bộ dòng hàng để xuất kèm mã hàng / tên hàng / SL / giá bán
+      const allItems = await SaleOrderItem.listAll({}).catch(() => []);
+      const byOrder = {};
+      for (const it of (allItems || [])) {
+        (byOrder[it.sale_order_id] = byOrder[it.sale_order_id] || []).push(it);
+      }
+      const HEADERS = ["Mã đơn","Ngày","Khách hàng","SĐT","Thu ngân","HT thanh toán","Trạng thái",
+                       "Mã hàng","Tên hàng đã bán","SL","Giá bán","Tổng tiền đơn","Thành tiền"];
+      const rows = [];
+      let sumOrder = 0, sumQty = 0, sumLine = 0;
+      for (const o of filtered) {
+        let its = byOrder[o.id] || [];
+        if (!its.length && o.items) {
+          try { const j = typeof o.items === "string" ? JSON.parse(o.items) : o.items; if (Array.isArray(j)) its = j; } catch {}
+        }
+        const base = [
+          o.order_code || "",
+          String(o.created_date || o.created || "").slice(0,16).replace("T"," "),
+          o.customer_name || "",
+          o.customer_phone || "",
+          o.cashier_name || "",
+          PM_LABEL[o.payment_method] || o.payment_method || "",
+          ST_LABEL[o.status] || o.status || "",
+        ];
+        sumOrder += Number(o.total) || 0;
+        if (!its.length) {
+          rows.push([...base, "", "(không có dòng hàng)", "", "", Number(o.total)||0, ""]);
+          continue;
+        }
+        its.forEach((it, idx) => {
+          const qty = Number(it.qty) || 0;
+          const price = Number(it.unit_price) || 0;
+          const line = qty * price;
+          sumQty += qty; sumLine += line;
+          rows.push([
+            ...base,
+            it.sku || "",
+            it.part_name || "",
+            qty,
+            price,
+            idx === 0 ? (Number(o.total)||0) : "",   // tổng tiền đơn chỉ ghi ở dòng đầu để không cộng trùng
+            line,
+          ]);
+        });
+      }
+      rows.push(["","","","","","","","","TỔNG CỘNG","","", sumOrder, sumLine]);
+      const { wb, fileName } = buildWorkbook({
+        fileName: `don-ban-hang_${new Date().toISOString().slice(0,10)}`,
+        sheetName: "Đơn bán hàng",
+        title: "DANH SÁCH ĐƠN BÁN HÀNG",
+        conditions: buildConditions(user, [
+          `Số đơn: ${filtered.length}`,
+          `Số lượng hàng đã bán: ${sumQty.toLocaleString("vi-VN")}`,
+          `Tổng doanh thu: ${totalRevenue.toLocaleString("vi-VN")}đ`,
+        ]),
+        rows: [HEADERS, ...rows],
+        widths: [16,17,24,13,16,14,15,12,34,7,12,14,14],
+        numberCols: [9,10,11,12],
+      });
+      setExportDone(buildExcelResult(wb, fileName));
+    } catch (e) {
+      alert("Lỗi xuất Excel: " + (e?.message || e));
+    }
+    setExporting(false);
   }
 
   /* ─── Card mỗi đơn ─── */
@@ -686,11 +726,12 @@ export default function SaleHistoryPage({ user, onCollect }) {
         {/* Hàng 4: Nút reload */}
         <div style={{ display:"flex", justifyContent:"flex-end", gap:8 }}>
           {canExportSale && (
-          <button onClick={exportExcel} style={{ height:36, padding:"0 16px", borderRadius:10,
-            border:"none", background:"#059669", color:"#fff", cursor:"pointer",
+          <button onClick={exportExcel} disabled={exporting} style={{ height:36, padding:"0 16px", borderRadius:10,
+            border:"none", background: exporting ? "#9ca3af" : "#059669", color:"#fff",
+            cursor: exporting ? "wait" : "pointer",
             display:"flex", alignItems:"center", gap:6, fontSize:13, fontWeight:700 }}>
             <span className="material-icons" style={{ fontSize:16, fontFamily:"Material Icons" }}>download</span>
-            Xuất Excel ({filtered.length} đơn)
+            {exporting ? "Đang xuất..." : `Xuất Excel (${filtered.length} đơn)`}
           </button>
           )}
           <button onClick={load} style={{ height:36, padding:"0 16px", borderRadius:10,
