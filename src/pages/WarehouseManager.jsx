@@ -5,7 +5,7 @@
  */
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { ProductThumb } from "./ProductThumb.jsx";
-import { getPbUrl, getAuth, logAction } from "./pb.jsx";
+import { getPbUrl, getAuth, logAction, nowLocal } from "./pb.jsx";
 import { exportSheet, buildConditions, dayStamp } from "../utils/excelExport.js";
 import { usePermission } from "./PermissionContext.jsx";
 import { HintDot, HintArea } from "../components/HintSystem.jsx";
@@ -779,7 +779,7 @@ function StockLedgerTab({ user, toast }) {
         unit_price: l.cost_price||0,
         note: adjForm.note || "Điều chỉnh thủ công",
         created_by_id: user?.id||"", created_by_name: user?.name||"",
-        created_date: new Date().toISOString().replace("T"," ").split(".")[0],
+        created_date: nowLocal(),
       });
       toast.show("Đã điều chỉnh tồn kho");
       logAction(user, "update", "stock_ledger", l.id, `Điều chỉnh tồn kho: ${l.part_name||l.sku||""} — ${l.qty_on_hand} → ${qty_actual} (${diff>=0?"+":""}${diff})`);
@@ -1749,7 +1749,7 @@ function DefectTab({ user, warehouses }) {
         qty_change: -defectQty, qty_before:defectQtyBefore, qty_after:Math.max(0,defectQtyBefore-defectQty),
         note: fullNote,
         created_by_name: user?.name||user?.full_name||"",
-        created_date: new Date().toISOString().replace("T"," ").split(".")[0],
+        created_date: nowLocal(),
       });
 
       // Trừ tồn: có thể 1 linh kiện nằm nhiều vị trí trong cùng kho -> trừ lần lượt

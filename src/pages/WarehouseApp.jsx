@@ -10,7 +10,7 @@ import {
   SparePart, StockExportRequest, StockImport, StockImportItem,
   StockLedger, StockMovement, ActionLog, CashJournal, DebtVoucher, Supplier,
   PurchaseOrder, PurchaseOrderItem, Warehouse,
-  getPbUrl, getAuth, logHistory, logAction, getLocalDate } from "./pb.jsx";
+  getPbUrl, getAuth, logHistory, logAction, getLocalDate, nowLocal } from "./pb.jsx";
 import { uploadFile, getVideoDuration, MAX_VIDEO_SECONDS } from "./pb.jsx";
 import { scopeByTeam, canSeeAll } from "../utils/teamScope.js";
 import { useUnsaved } from "../utils/unsavedGuard.jsx";
@@ -673,6 +673,40 @@ function PartNameInput({ value, onChange, parts=[], placeholder="Tên hàng...",
 }
 
 // ─── Warehouse: Nhập hàng ────────────────────────────────
+/** Hiển thị thời gian phiếu nhập ĐÚNG giờ thực tế:
+ *  - "YYYY-MM-DDTHH:mm:ss.sssZ" (UTC) → đổi sang giờ máy
+ *  - "YYYY-MM-DD HH:mm:ss" (giờ địa phương, không timezone) → giữ nguyên
+ *  - chuỗi chỉ có ngày → chỉ hiện ngày
+ *  - đúng 08:00 là mốc backfill cũ (không phải giờ thật) → chỉ hiện ngày
+ */
+function importTimeText(imp, opts) {
+  const withTime = !opts || opts.withTime !== false;
+  const raw = String((imp && (imp.created_date || imp.confirmed_at)) || "").trim();
+  if (!raw) return "—";
+  const pad = (n) => String(n).padStart(2, "0");
+  const dateOnly = (d) => pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear();
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    const a = raw.split("-").map(Number);
+    return dateOnly(new Date(a[0], a[1] - 1, a[2]));
+  }
+  let d = null, fake = false;
+  if (/T.*(Z|[+-]\d{2}:?\d{2})$/.test(raw)) {
+    d = new Date(raw);
+  } else {
+    const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/);
+    if (m) {
+      d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
+      fake = (+m[4] === 8 && +m[5] === 0);
+    } else {
+      d = new Date(raw);
+    }
+  }
+  if (!d || isNaN(d)) return "—";
+  if (!withTime || fake || (d.getHours() === 8 && d.getMinutes() === 0 && d.getSeconds() === 0)) return dateOnly(d);
+  return pad(d.getHours()) + ":" + pad(d.getMinutes()) + " " + dateOnly(d);
+}
+
 function WarehouseImport({ user }) {
   const [imports, setImports]         = React.useState([]);
   const [loading, setLoading]         = React.useState(true);
@@ -952,7 +986,7 @@ function WarehouseImport({ user }) {
             note: "Xóa phiếu nhập " + imp.import_code,
             created_by_id: user.id,
             created_by_name: user.name || "",
-            created_date: new Date().toISOString().replace("T"," ").split(".")[0],
+            created_date: nowLocal(),
           });
           await StockImportItem.delete(it.id).catch(()=>{});
         } catch(e) { console.error("Rollback error:", e); }
@@ -1217,7 +1251,7 @@ function WarehouseImport({ user }) {
           await StockMovement.create({
             movement_code: "MV-" + Date.now() + "-" + Math.floor(Math.random()*900+100),
             movement_type: "import",
-            created_date: new Date().toISOString().replace("T"," ").split(".")[0],
+            created_date: nowLocal(),
             warehouse_id: warehouseId,
             warehouse_name: warehouseName || "",
             part_id: partId,
@@ -1362,9 +1396,7 @@ function WarehouseImport({ user }) {
                 </div>
               </div>
               <div style={{ fontSize:11, color:"#9ca3af", marginTop:6 }}>
-                {imp.created_date && !isNaN(new Date(imp.created_date))
-                  ? new Date(imp.created_date).toLocaleString("vi-VN")
-                  : imp.confirmed_at ? new Date(imp.confirmed_at).toLocaleString("vi-VN") : ""}
+                {importTimeText(imp)}
               </div>
             </div>
           );
@@ -1408,7 +1440,7 @@ function WarehouseImport({ user }) {
                   ["Tổng mặt hàng",   `${viewDetail.total_items} SKU`],
                   ["Tổng giá trị",    `${(viewDetail.total_value||0).toLocaleString("vi-VN")}đ`],
                   ["Người tạo",       viewDetail.created_by_name||"—"],
-                  ["Ngày nhập",       viewDetail.confirmed_at ? new Date(viewDetail.confirmed_at).toLocaleString("vi-VN") : "—"],
+                  ["Ngày nhập",       importTimeText(viewDetail)],
                   ["Vận đơn",         viewDetail.tracking_code ? `${viewDetail.shipping_unit||""} — ${viewDetail.tracking_code}` : "—"],
                   ["Ghi chú",         viewDetail.note||"—"],
                 ].map(([label, val],i)=>(

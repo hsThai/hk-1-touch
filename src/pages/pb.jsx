@@ -8,6 +8,14 @@
 const DEFAULT_PB_URL = "https://pb.hk1touch.online";
 
 // Helper: lấy ngày theo timezone local (tránh UTC offset bug)
+/** Thời điểm hiện tại theo GIỜ ĐỊA PHƯƠNG dạng "YYYY-MM-DD HH:mm:ss".
+ *  Dùng khi ghi created_date để hiển thị lại không bị lệch múi giờ. */
+export function nowLocal() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
 export function getLocalDate(d) {
   const dt = d ? new Date(d) : new Date();
   const y = dt.getFullYear();

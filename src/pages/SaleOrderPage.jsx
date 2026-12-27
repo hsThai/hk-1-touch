@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { loadCatalogForSearch, searchProducts, normalizeVN } from "../utils/productSearch.js";
 import { ProductThumb } from "./ProductThumb.jsx";
-import { SparePart, SaleOrder, SaleOrderItem, StockMovement, StockLedger, AppSettings, Customer , DebtVoucher, CashJournal, logAction, notifyRoles, sortNewestFirst, getPbUrl } from "./pb.jsx";
+import { SparePart, SaleOrder, SaleOrderItem, StockMovement, StockLedger, AppSettings, Customer , DebtVoucher, CashJournal, logAction, notifyRoles, sortNewestFirst, getPbUrl, nowLocal } from "./pb.jsx";
 import { previewSaleReceipt } from "../utils/printClient.js";
 import { usePermission } from "./PermissionContext.jsx";
 import { useUnsaved } from "../utils/unsavedGuard.jsx";
@@ -510,7 +510,7 @@ export default function SaleOrderPage({ user }) {
             await StockMovement.create({
               movement_code:  "SL-" + Date.now() + "-" + Math.floor(Math.random()*900+100),
               movement_type:  "sale",
-              created_date:   new Date().toISOString().replace("T"," ").split(".")[0],
+              created_date:   nowLocal(),
               warehouse_id:   l.warehouse_id || "",
               warehouse_name: l.warehouse_name || "",
               part_id:        item.part_id,
@@ -535,7 +535,7 @@ export default function SaleOrderPage({ user }) {
             await StockMovement.create({
               movement_code:  "SL-" + Date.now() + "-" + Math.floor(Math.random()*900+100),
               movement_type:  "sale",
-              created_date:   new Date().toISOString().replace("T"," ").split(".")[0],
+              created_date:   nowLocal(),
               warehouse_id:   movementWhId,
               warehouse_name: movementWhName,
               part_id:        item.part_id,

@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { Warehouse, WarehouseZone,
          StockLedger, StockMovement,
-         StockCount, StockCountItem, logAction } from "./pb.jsx";
+         StockCount, StockCountItem, logAction, nowLocal } from "./pb.jsx";
 import { usePermission } from "./PermissionContext.jsx";
 
 // ── Helpers ────────────────────────────────────────────────
@@ -741,7 +741,7 @@ function ReviewScreen({ count, user, onBack, onRefresh }) {
               note:           "Điều chỉnh kiểm kho " + count.count_code,
               created_by_id:  user.id||"",
               created_by_name:user.full_name||user.name||"",
-              created_date:   new Date().toISOString().replace("T"," ").split(".")[0],
+              created_date:   nowLocal(),
             });
           } catch {}
         }));
