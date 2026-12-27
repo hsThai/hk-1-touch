@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { loadCatalogForSearch, searchProducts, normalizeVN } from "../utils/productSearch.js";
 import { ProductThumb } from "./ProductThumb.jsx";
-import { SparePart, SaleOrder, SaleOrderItem, StockMovement, StockLedger, AppSettings, Customer , DebtVoucher, CashJournal, logAction, notifyRoles, sortNewestFirst, getPbUrl, nowLocal, ProductUnit } from "./pb.jsx";
+import { SparePart, SaleOrder, SaleOrderItem, StockMovement, StockLedger, AppSettings, Customer , DebtVoucher, CashJournal, logAction, notifyRoles, sortNewestFirst, getPbUrl, nowLocal, ProductUnit, Warehouse } from "./pb.jsx";
 import { previewSaleReceipt } from "../utils/printClient.js";
 import { usePermission } from "./PermissionContext.jsx";
 import { useUnsaved } from "../utils/unsavedGuard.jsx";
@@ -39,6 +39,7 @@ export default function SaleOrderPage({ user }) {
   const { can } = usePermission();
   const canCreate = !!can("pos_sale","create"); // Xác nhận bán
   const canSave   = !!can("pos_sale","edit");   // Lưu tạm
+  const canTransfer = !!can("stock_transfer","create") || !!can("stock_transfer","edit");
   const [search,      setSearch]      = useState("");
   const [searchRes,   setSearchRes]   = useState([]);
   const [cart,        setCart]        = useState([]);
@@ -448,6 +449,84 @@ export default function SaleOrderPage({ user }) {
         unit_price: Number(u.price) || 0, qty: Math.min(item.qty, maxQty), stock_max: maxQty };
     }));
   }
+  // ── Chuyển nhanh hàng từ kho khác sang Kho BH để bán được ──
+  const [quickMove, setQuickMove] = useState(null);   // { part, fromWh:{id,name}, qty, max }
+  const [movingBusy, setMovingBusy] = useState(false);
+  const [bhWh, setBhWh] = useState(null);
+  useEffect(() => {
+    (async () => {
+      try {
+        const whs = await Warehouse.listAll({}).catch(() => []);
+        const bh = (whs || []).find(w => /^kho\s*bh$/i.test((w.name || "").trim()) || (w.code || "").toUpperCase() === "KHO-BH");
+        if (bh) setBhWh(bh);
+      } catch {}
+    })();
+  }, []);
+
+  async function openQuickMove(part) {
+    const others = otherStockLines(part).filter(o => Number(o.qty) > 0);
+    const top = others[0];
+    if (!top) { showToast("⛔ Không còn tồn ở kho nào khác"); return; }
+    const whs = await Warehouse.listAll({}).catch(() => []);
+    const src = (whs || []).find(w => (w.name || "").trim() === top.name);
+    if (!src || !bhWh) { showToast("⚠️ Chưa xác định được kho nguồn/đích"); return; }
+    setQuickMove({ part, fromWh: src, qty: Number(top.qty) || 1, max: Number(top.qty) || 1 });
+  }
+
+  async function doQuickMove() {
+    if (!quickMove || movingBusy) return;
+    const { part, fromWh, qty, max } = quickMove;
+    const n = Math.max(1, Math.min(Math.floor(Number(qty) || 1), max));
+    setMovingBusy(true);
+    try {
+      const code = "DC" + new Date().toISOString().slice(2,10).replace(/-/g,"") + "-" + Math.floor(Math.random()*9000+1000);
+      const srcLed = await StockLedger.list({ filter:`part_id="${part.id}" && warehouse_id="${fromWh.id}"`, limit:5 }).catch(()=>[]);
+      const dstLed = await StockLedger.list({ filter:`part_id="${part.id}" && warehouse_id="${bhWh.id}"`, limit:5 }).catch(()=>[]);
+      const s0 = Number(srcLed?.[0]?.qty_on_hand) || 0;
+      const d0 = Number(dstLed?.[0]?.qty_on_hand) || 0;
+      if (srcLed?.[0]) {
+        await StockLedger.update(srcLed[0].id, { qty_on_hand: Math.max(0, s0 - n),
+          qty_available: Math.max(0, s0 - n - (Number(srcLed[0].qty_reserved)||0)), last_movement_at: nowLocal() });
+      }
+      if (dstLed?.[0]) {
+        await StockLedger.update(dstLed[0].id, { qty_on_hand: d0 + n,
+          qty_available: Math.max(0, d0 + n - (Number(dstLed[0].qty_reserved)||0)), last_movement_at: nowLocal() });
+      } else {
+        await StockLedger.create({ warehouse_id: bhWh.id, warehouse_name: bhWh.name,
+          part_id: part.id, part_name: part.name, sku: part.sku || "",
+          category: part.category || "spare_part", unit: part.unit || "Cái",
+          qty_on_hand: n, qty_reserved: 0, qty_available: n, min_qty: 0, cost_price: Number(part.cost_price)||0,
+          last_movement_at: nowLocal(), note: "Chuyển nhanh từ " + fromWh.name });
+      }
+      await StockMovement.create({ movement_code: "MV-"+Date.now()+"-1", movement_type: "transfer_out",
+        created_date: nowLocal(), warehouse_id: fromWh.id, warehouse_name: fromWh.name,
+        part_id: part.id, part_name: part.name, sku: part.sku || "",
+        qty_before: s0, qty_change: -n, qty_after: Math.max(0, s0-n),
+        unit_price: Number(part.cost_price)||0, ref_type: "transfer", ref_code: code,
+        note: `Chuyển nhanh sang ${bhWh.name} để bán`, created_by_name: user.full_name || user.name || "" }).catch(()=>{});
+      await StockMovement.create({ movement_code: "MV-"+Date.now()+"-2", movement_type: "transfer_in",
+        created_date: nowLocal(), warehouse_id: bhWh.id, warehouse_name: bhWh.name,
+        part_id: part.id, part_name: part.name, sku: part.sku || "",
+        qty_before: d0, qty_change: n, qty_after: d0+n,
+        unit_price: Number(part.cost_price)||0, ref_type: "transfer", ref_code: code,
+        note: `Nhận chuyển nhanh từ ${fromWh.name}`, created_by_name: user.full_name || user.name || "" }).catch(()=>{});
+      // đồng bộ tồn tổng trong danh mục
+      const fresh = await StockLedger.list({ filter:`part_id="${part.id}"`, limit:20 }).catch(()=>[]);
+      const sum = (fresh||[]).reduce((t,l)=>t+(Number(l.qty_on_hand)||0),0);
+      await SparePart.update(part.id, { stock_qty: sum }).catch(()=>{});
+      logAction(user, "transfer", "spare_part", part.id,
+        `Chuyển nhanh ${n} ${part.unit||""} ${part.name} từ ${fromWh.name} sang ${bhWh.name} (${code})`);
+      stockCache.current = {};
+      setQuickMove(null);
+      showToast(`✅ Đã chuyển ${n} sang ${bhWh.name} — bán được ngay`);
+      // tải lại tồn cho danh sách đang tìm
+      if (searchResRef.current.length) loadStockInfo(searchResRef.current);
+    } catch (e) {
+      showToast("❌ Lỗi chuyển kho: " + (e?.message || e));
+    }
+    setMovingBusy(false);
+  }
+
   function removeItem(idx) { setCart(prev => prev.filter((_,i)=>i!==idx)); }
 
   const subtotal = cart.reduce((s,i) => s + i.qty*i.unit_price, 0);
@@ -916,11 +995,20 @@ export default function SaleOrderPage({ user }) {
                   {!p._combo && sellableQty(p) <= 0 && (() => {
                     const o = otherStockLines(p).filter(x => Number(x.qty) > 0)[0];
                     return o ? (
-                      <span title="Hàng đang nằm ở kho khác — chuyển sang Kho BH mới bán được"
-                        style={{ fontSize:11, background:"#fffbeb", color:"#b45309", border:"1px solid #fde68a",
-                          borderRadius:99, padding:"2px 8px", fontWeight:800, whiteSpace:"nowrap" }}>
-                        {o.name}: {o.qty}
-                      </span>
+                      canTransfer ? (
+                        <button type="button" onClick={(e)=>{ e.stopPropagation(); openQuickMove(p); }}
+                          title="Chuyển hàng từ kho này sang Kho BH để bán được"
+                          style={{ fontSize:11, background:"#fffbeb", color:"#b45309", border:"1px solid #fde68a",
+                            borderRadius:99, padding:"3px 9px", fontWeight:800, whiteSpace:"nowrap", cursor:"pointer" }}>
+                          {o.name}: {o.qty} ⇄ chuyển
+                        </button>
+                      ) : (
+                        <span title="Hàng đang nằm ở kho khác — chuyển sang Kho BH mới bán được"
+                          style={{ fontSize:11, background:"#fffbeb", color:"#b45309", border:"1px solid #fde68a",
+                            borderRadius:99, padding:"2px 8px", fontWeight:800, whiteSpace:"nowrap" }}>
+                          {o.name}: {o.qty}
+                        </span>
+                      )
                     ) : null;
                   })()}
                   <button type="button"
@@ -951,6 +1039,37 @@ export default function SaleOrderPage({ user }) {
           </div>
           <div style={{ fontSize:13, color:"#6b7280" }}>
             Tìm kiếm linh kiện / phụ kiện ở ô bên trên
+          </div>
+        </div>
+      )}
+
+      {/* ─── Modal chuyển nhanh sang Kho BH ─── */}
+      {quickMove && (
+        <div onClick={()=>!movingBusy && setQuickMove(null)}
+          style={{ position:"fixed", inset:0, background:"rgba(15,23,42,.55)", zIndex:1200,
+            display:"flex", alignItems:"center", justifyContent:"center", padding:16 }}>
+          <div onClick={e=>e.stopPropagation()}
+            style={{ background:"#fff", borderRadius:16, padding:20, width:"100%", maxWidth:420 }}>
+            <div style={{ fontWeight:900, fontSize:16, color:"#1e1b4b", marginBottom:4 }}>⇄ Chuyển sang Kho BH</div>
+            <div style={{ fontSize:13, color:"#6b7280", marginBottom:14 }}>{quickMove.part.name}</div>
+            <div style={{ fontSize:13, color:"#374151", marginBottom:10 }}>
+              Đang có <b>{quickMove.max}</b> {quickMove.part.unit || "cái"} ở <b>{quickMove.fromWh.name}</b>. Chuyển bao nhiêu sang <b>Kho BH</b>?
+            </div>
+            <input type="number" inputMode="numeric" min="1" max={quickMove.max}
+              value={quickMove.qty}
+              onChange={e=>setQuickMove(q => ({ ...q, qty: e.target.value }))}
+              style={{ width:"100%", height:44, borderRadius:10, border:"1.5px solid #e5e7eb", padding:"0 12px",
+                fontSize:15, fontWeight:800, textAlign:"center", boxSizing:"border-box", marginBottom:14 }} />
+            <div style={{ display:"flex", gap:10 }}>
+              <button onClick={()=>setQuickMove(null)} disabled={movingBusy}
+                style={{ flex:1, height:46, borderRadius:12, border:"1.5px solid #e5e7eb", background:"#f9fafb",
+                  fontWeight:700, fontSize:14, cursor:"pointer" }}>Huỷ</button>
+              <button onClick={doQuickMove} disabled={movingBusy}
+                style={{ flex:2, height:46, borderRadius:12, border:"none", background: movingBusy ? "#9ca3af" : "#059669",
+                  color:"#fff", fontWeight:800, fontSize:14, cursor: movingBusy ? "wait" : "pointer" }}>
+                {movingBusy ? "Đang chuyển..." : "Chuyển ngay"}
+              </button>
+            </div>
           </div>
         </div>
       )}
