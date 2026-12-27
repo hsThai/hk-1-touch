@@ -63,6 +63,7 @@ const CashJournalPage      = lazy(() => import("./CashJournalPage").catch(() => 
 const DepartmentPageLazy     = lazy(() => import("./DepartmentPage.jsx").catch(() => ({ default: () => <div style={{padding:40,textAlign:"center",color:"#9ca3af"}}>⚠️ Lỗi tải Phòng ban</div> })));
 const RolePermissionPageLazy = lazy(() => import("./RolePermissionPage.jsx").catch(() => ({ default: () => <div style={{padding:40,textAlign:"center",color:"#9ca3af"}}>⚠️ Lỗi tải Phân quyền</div> })));
 const PrintTemplatePage = lazy(() => import("./PrintTemplatePage.jsx").catch(() => ({ default: () => <div style={{padding:40,textAlign:"center",color:"#9ca3af"}}>⚠️ Lỗi tải trang</div> })));
+const UnitSettingsPage = lazy(() => import("./UnitSettingsPage.jsx").catch(() => ({ default: () => <div style={{padding:40,textAlign:"center",color:"#9ca3af"}}>⚠️ Lỗi tải thiết lập đơn vị</div> })));
 const PurchaseForecastPage = lazy(() => import("./PurchaseForecastPage.jsx").catch(()=>({ default: ()=><div style={{padding:40,textAlign:"center",color:"#9ca3af"}}>⚠️ Lỗi tải Mua hàng</div> })));
 const SaleHistoryPage = lazy(() => import("./SaleHistoryPage").catch(() => ({ default: () => <div style={{padding:40,textAlign:"center",color:"#9ca3af"}}>Không tải được trang</div> })));
 
@@ -2720,6 +2721,9 @@ function MainAppContent({ onUserChange }) {
               {page==="role_perm" && (["manager","admin","owner","supervisor"].includes(user?.role) && can("role_perm","view") ? <Suspense fallback={<div style={{padding:40}}>⏳</div>}><RolePermissionPageLazy /></Suspense> : <AccessDenied pageName="Vai trò & Quyền" />)}
               {page==="print_settings" && (can("print_settings","view") ? <Suspense fallback={<div style={{padding:40}}>⏳</div>}><SettingsHub user={user} initialTab="print" /></Suspense> : <AccessDenied pageName="Mẫu in" />)}
               {page==="print_template" && user && (can("settings","view") ? <PrintTemplatePage user={user} /> : <AccessDenied pageName="Mẫu in" />)}
+              {page==="unit_settings" && user && (can("product_mgr","view")
+                ? <Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#9ca3af"}}>⏳</div>}><UnitSettingsPage user={user} /></Suspense>
+                : <AccessDenied pageName="Đơn vị & quy đổi" />)}
               {/* Sales, Kho, Tài chính */}
               {renderSalesPages(page, user, can)}
               {/* Thiết lập (Integrations, ActionLog) */}
