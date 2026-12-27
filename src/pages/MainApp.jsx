@@ -465,12 +465,13 @@ const MGR_ACCORDIONS = [
     key: "acc_setup",
     icon: "manage_accounts",
     label: "Thiết lập",
-    pages: ["staff","department","role_perm","settings","integrations","print_settings","print_template","action_log"],
+    pages: ["staff","department","role_perm","settings","unit_settings","integrations","print_settings","print_template","action_log"],
     items: [
       { key:"staff",           icon:"badge",                 label:"Nhân viên" },
       { key:"department",     icon:"account_tree",         label:"Phòng ban" },
       { key:"role_perm",      icon:"admin_panel_settings", label:"Vai trò & Quyền" },
       { key:"settings",       icon:"store",                label:"Cài đặt cửa hàng" },
+      { key:"unit_settings",  icon:"straighten",           label:"Đơn vị & quy đổi" },
       { key:"integrations",   icon:"cable",                label:"Tích hợp" },
       { key:"print_settings", icon:"print",                label:"Mẫu in & Cài đặt" },
       { key:"action_log",     icon:"history",              label:"Nhật ký thao tác" },
@@ -2502,6 +2503,7 @@ function MainAppContent({ onUserChange }) {
     "integrations":     { label:"🔗 Tích hợp",                 grad:["#475569","#334155"] },
     "settings":         { label:"⚙️ Cài đặt",                  grad:["#475569","#334155"] },
     "print_settings":   { label:"🖨️ Mẫu in & Cài đặt",        grad:["#475569","#334155"] },
+    "unit_settings":    { label:"📐 Đơn vị & quy đổi",          grad:["#475569","#334155"] },
     "print_template":   { label:"🖨️ Xem trước mẫu in",        grad:["#475569","#334155"] },
   };
 

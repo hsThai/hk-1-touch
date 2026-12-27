@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { loadCatalogForSearch, searchProducts, normalizeVN } from "../utils/productSearch.js";
 import { ProductThumb } from "./ProductThumb.jsx";
-import { SparePart, SaleOrder, SaleOrderItem, StockMovement, StockLedger, AppSettings, Customer , DebtVoucher, CashJournal, logAction, notifyRoles, sortNewestFirst, getPbUrl, nowLocal } from "./pb.jsx";
+import { SparePart, SaleOrder, SaleOrderItem, StockMovement, StockLedger, AppSettings, Customer , DebtVoucher, CashJournal, logAction, notifyRoles, sortNewestFirst, getPbUrl, nowLocal, ProductUnit } from "./pb.jsx";
 import { previewSaleReceipt } from "../utils/printClient.js";
 import { usePermission } from "./PermissionContext.jsx";
 import { useUnsaved } from "../utils/unsavedGuard.jsx";
@@ -307,6 +307,41 @@ export default function SaleOrderPage({ user }) {
 
   // ── Tìm hàng: dùng chỉ mục danh mục tải sẵn để tìm theo từ, bỏ dấu, không cần đúng thứ tự
   const [catalogIdx, setCatalogIdx] = useState(null);
+  // Đơn vị quy đổi theo hàng hoá: { part_id: [{name, conversion, price, is_base}] }
+  const [unitMap, setUnitMap] = useState({});
+  const unitCache = useRef({});
+  async function loadUnits(parts) {
+    const need = (parts || []).map(x => x.id).filter(id => id && !unitCache.current[id]);
+    if (!need.length) return;
+    try {
+      const filter = need.map(id => `part_id="${id}"`).join(" || ");
+      const rows = await ProductUnit.listAll({ filter }).catch(() => []);
+      const grouped = {};
+      for (const u of (rows || [])) {
+        if (u.is_active === false) continue;
+        (grouped[u.part_id] = grouped[u.part_id] || []).push(u);
+      }
+      Object.keys(grouped).forEach(id => {
+        grouped[id].sort((a, b) => (a.sort || 0) - (b.sort || 0));
+      });
+      need.forEach(id => { unitCache.current[id] = grouped[id] || []; });
+      setUnitMap({ ...unitCache.current });
+    } catch {}
+  }
+  function unitsOf(partId) { return unitMap[partId] || []; }
+  function baseUnitOf(part) {
+    const list = unitsOf(part.id);
+    const b = list.find(u => u.is_base);
+    return b ? { name: b.name, conversion: 1, price: Number(b.price) || Number(part.price) || 0, is_base: true } : null;
+  }
+  function sellableUnits(part) {
+    const list = unitsOf(part.id);
+    if (!list.length) return [];
+    const base = list.find(u => u.is_base);
+    return list.filter(u => u.is_base || u.is_direct_sale !== false)
+      .map(u => ({ name: u.name, conversion: Number(u.conversion) || 1,
+        price: Number(u.price) || (base ? Number(base.price) : 0) || 0, is_base: !!u.is_base }));
+  }
   const [idxPct, setIdxPct] = useState(0);
 
   useEffect(() => {
@@ -336,6 +371,7 @@ export default function SaleOrderPage({ user }) {
         const local = searchProducts(catalogIdx, q, { limit: 30 });
         setSearchRes([...comboHits, ...local]);
         loadStockInfo(local);
+        loadUnits(local);
         if (local.length > 0) return;
         // Danh mục trên máy có thể chưa tải đủ → tìm dự phòng trên server để không bỏ sót hàng
         try {
@@ -347,6 +383,7 @@ export default function SaleOrderPage({ user }) {
           if ((found || []).length) {
             setSearchRes([...comboHits, ...found]);
             loadStockInfo(found);
+            loadUnits(found);
           }
         } catch {}
         return;
@@ -362,6 +399,7 @@ export default function SaleOrderPage({ user }) {
         });
         setSearchRes([...comboHits, ...(found || [])]);
         loadStockInfo(found || []);
+        loadUnits(found || []);
       } catch { setSearchRes(comboHits); }
     }, 250);
   }, [search, combos, catalogIdx]);
@@ -379,8 +417,13 @@ export default function SaleOrderPage({ user }) {
     setCart(prev => {
       const ex = prev.find(i => i.part_id === part.id);
       if (ex) return prev.map(i => i.part_id===part.id ? {...i, qty:Math.min(i.qty+1, avail)} : i);
+      const u = sellableUnits(part);
+      const baseU = u.find(x => x.is_base) || null;
       return [...prev, { part_id:part.id, part_name:part.name, sku:part.sku||"",
-        unit_price:part.price||0, qty:1, stock_max:avail, is_combo: !!part._combo }];
+        unit_price: baseU ? baseU.price : (part.price||0), qty:1,
+        stock_max: avail, stock_base: avail,
+        unit_name: baseU ? baseU.name : "", conv: 1,
+        units: u, is_combo: !!part._combo }];
     });
     setSearch(""); setSearchRes([]);
   }
@@ -393,6 +436,17 @@ export default function SaleOrderPage({ user }) {
   }
   function updatePrice(idx, val) {
     setCart(prev => prev.map((item,i) => i===idx ? {...item, unit_price:Number(val)||0} : item));
+  }
+  function changeUnit(idx, unitName) {
+    setCart(prev => prev.map((item, i) => {
+      if (i !== idx) return item;
+      const u = (item.units || []).find(x => x.name === unitName);
+      if (!u) return item;
+      const stockBase = Number(item.stock_base ?? item.stock_max ?? 0);
+      const maxQty = Math.max(1, Math.floor(stockBase / (Number(u.conversion) || 1)));
+      return { ...item, unit_name: u.name, conv: Number(u.conversion) || 1,
+        unit_price: Number(u.price) || 0, qty: Math.min(item.qty, maxQty), stock_max: maxQty };
+    }));
   }
   function removeItem(idx) { setCart(prev => prev.filter((_,i)=>i!==idx)); }
 
@@ -411,8 +465,11 @@ export default function SaleOrderPage({ user }) {
     try {
       const orderCode = genCode();
       const itemsPayload = cart.map(i => ({
-        part_id:i.part_id, part_name:i.part_name, sku:i.sku||"",
+        part_id:i.part_id,
+        part_name: (i.conv && Number(i.conv) > 1 && i.unit_name) ? `${i.part_name} (${i.unit_name})` : i.part_name,
+        sku:i.sku||"",
         qty:i.qty, unit_price:i.unit_price, total_price:i.qty*i.unit_price,
+        unit_name: i.unit_name || "", conv: Number(i.conv) || 1,
       }));
 
       // Bước 1: Tạo sale_order (KHÔNG truyền field items)
@@ -501,7 +558,9 @@ export default function SaleOrderPage({ user }) {
           .slice()
           .sort((a, b) => (Number(b.qty_on_hand)||0) - (Number(a.qty_on_hand)||0));
 
-        let remaining = Number(item.qty) || 0;
+        // Bán theo đơn vị quy đổi → quy về số lượng đơn vị cơ bản để trừ tồn
+        const qtyBase = (Number(item.qty) || 0) * (Number(item.conv) || 1);
+        let remaining = qtyBase;
         let movementWhId = "", movementWhName = "", firstBefore = 0, totalAfter = 0;
 
         for (const l of deductRows) {
@@ -539,6 +598,7 @@ export default function SaleOrderPage({ user }) {
               unit_price:     item.unit_price,
               ref_type:       "sale_order",
               ref_code:       orderCode,
+              note:           (Number(item.conv) > 1 && item.unit_name) ? `Bán ${item.qty} ${item.unit_name} = ${qtyBase} đơn vị cơ bản` : "",
               created_by_name:user.full_name || user.name || "",
             });
           } catch (e) { console.warn("Lỗi ghi movement:", e.message); }
@@ -919,11 +979,22 @@ export default function SaleOrderPage({ user }) {
                     ))}
                   </div>
                 )}
-                <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+                <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
+                  {(item.units || []).length > 1 && (
+                    <select value={item.unit_name || ""} onChange={e=>changeUnit(idx, e.target.value)}
+                      style={{ height:32, borderRadius:8, border:"1.5px solid #c7d2fe", background:"#eef2ff",
+                        padding:"0 6px", fontSize:12.5, fontWeight:700, color:"#4338ca", maxWidth:170 }}>
+                      {(item.units || []).map(u => (
+                        <option key={u.name} value={u.name}>
+                          {u.name}{u.is_base ? " (cơ bản)" : ` = ${u.conversion}`}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   <input type="number" value={item.unit_price} min={0}
                     onChange={e=>updatePrice(idx,e.target.value)}
                     style={{ width:100, height:32, borderRadius:8, border:"1.5px solid #e5e7eb", padding:"0 8px", fontSize:13 }} />
-                  <span style={{ fontSize:12, color:"#6b7280" }}>{item.is_combo ? "đ/combo" : "đ/cái"}</span>
+                  <span style={{ fontSize:12, color:"#6b7280" }}>{item.is_combo ? "đ/combo" : `đ/${item.unit_name || "cái"}`}</span>
                 </div>
               </div>
               <button type="button"

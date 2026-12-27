@@ -31,6 +31,7 @@ export const PAGE_PERMS = {
   role_perm:       ["role_perm", "view"],
   settings:        ["settings", "view"],
   print_settings:  ["print_settings", "view"],
+  unit_settings:   ["product_mgr", "view"],
   print_template:  ["print_settings", "view"],
   staff:           ["staff", "view"],
   sale_order:      ["sale_order", "view"],
@@ -51,6 +52,10 @@ export const PAGE_PERMS = {
 
 
 const Loading = () => <div style={{ padding: 40, textAlign: "center", color: "#9ca3af" }}>⏳</div>;
+
+const UnitSettingsPage = lazy(() => import("./UnitSettingsPage.jsx").catch(() => ({
+  default: () => <div style={{ padding: 40, textAlign: "center", color: "#9ca3af" }}>⚠️ Lỗi tải thiết lập đơn vị</div>
+})));
 
 const ReportProfitPage = lazy(() => import("./ReportProfitPage.jsx").catch(() => ({
   default: () => <div style={{ padding: 40, textAlign: "center", color: "#9ca3af" }}>⚠️ Lỗi tải Báo cáo Lợi nhuận</div>
@@ -318,6 +323,12 @@ export function renderMobilePages(page, user, extraProps = {}) {
       {page==="settings" && user && (extraProps.can && !extraProps.can("settings","view")
         ? <div style={{padding:60,textAlign:"center",color:"#9ca3af"}}><span className="material-icons" style={{fontSize:64,display:"block",marginBottom:12,color:"#ef4444"}}>lock</span>Không có quyền truy cập</div>
         : <Suspense fallback={<Loading />}><SettingsHub user={user} /></Suspense>
+      )}
+
+      {/* === Thiết lập đơn vị tính === */}
+      {page==="unit_settings" && user && (extraProps.can && !extraProps.can("product_mgr","view")
+        ? <div style={{padding:60,textAlign:"center",color:"#9ca3af"}}>⛔ Bạn không có quyền xem thiết lập đơn vị</div>
+        : <Suspense fallback={<Loading />}><UnitSettingsPage user={user} /></Suspense>
       )}
 
       {/* === In ấn === */}

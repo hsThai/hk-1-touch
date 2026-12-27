@@ -526,6 +526,7 @@ export const OrderHistory       = makeCollection("order_history");
 export const Warehouse          = makeCollection("warehouses");
 export const WarehouseZone      = makeCollection("warehouse_zones");
 export const WarehouseLocation  = makeCollection("warehouse_locations");
+export const ProductUnit        = makeCollection("product_units");
 export const StockLedger        = makeCollection("stock_ledgers");
 export const StockMovement      = makeCollection("stock_movements");
 export const StockTransfer      = makeCollection("stock_transfers");
