@@ -69,16 +69,34 @@ export default function UnitSettingsPage({ user }) {
       setRows(sorted.filter(u => !u.is_base).map(u => ({
         name: u.name || "", conversion: Number(u.conversion) || 1,
         price: Number(u.price) || 0, is_direct_sale: u.is_direct_sale !== false,
+        autoPrice: !(Number(u.price) > 0),
       })));
     } catch { setRows([]); }
     setLoading(false);
   }
 
   function addRow() {
-    setRows(r => [...r, { name: "", conversion: 1, price: 0, is_direct_sale: true }]);
+    setRows(r => [...r, { name: "", conversion: 1, price: 0, is_direct_sale: true, autoPrice: true }]);
   }
   function updateRow(i, patch) {
-    setRows(r => r.map((x, idx) => idx === i ? { ...x, ...patch } : x));
+    setRows(r => r.map((x, idx) => {
+      if (idx !== i) return x;
+      let next = { ...x, ...patch };
+      if (Object.prototype.hasOwnProperty.call(patch, "price")) next.autoPrice = false;
+      if (next.autoPrice) {
+        next.price = Math.round((Number(base.price) || 0) * (Number(next.conversion) || 1));
+      }
+      return next;
+    }));
+  }
+
+  // Giá cơ bản đổi → cập nhật lại các dòng đang để giá tự tính
+  function changeBasePrice(v) {
+    const price = Number(v) || 0;
+    setBase(b => ({ ...b, price }));
+    setRows(r => r.map(x => x.autoPrice
+      ? { ...x, price: Math.round(price * (Number(x.conversion) || 1)) }
+      : x));
   }
   function removeRow(i) {
     setRows(r => r.filter((_, idx) => idx !== i));
@@ -106,7 +124,7 @@ export default function UnitSettingsPage({ user }) {
         await ProductUnit.create({
           part_id: part.id, part_name: part.name, sku: part.sku || "",
           name: r.name.trim(), conversion: Number(r.conversion) || 1,
-          price: Number(r.price) || 0, is_base: false,
+          price: Number(r.price) || (Number(base.price) || 0) * (Number(r.conversion) || 1), is_base: false,
           is_direct_sale: r.is_direct_sale !== false, sort: i++, is_active: true,
         });
       }
@@ -131,7 +149,10 @@ export default function UnitSettingsPage({ user }) {
   const preview = useMemo(() => {
     if (!part) return [];
     return [{ name: base.name || "—", conversion: 1, price: base.price, is_direct_sale: true, base: true },
-      ...rows.map(r => ({ ...r }))];
+      ...rows.map(r => ({ ...r,
+        price: (r.autoPrice || !(Number(r.price) > 0))
+          ? Math.round((Number(base.price) || 0) * (Number(r.conversion) || 1))
+          : Number(r.price) || 0 }))];
   }, [part, base, rows]);
 
   return (
@@ -196,7 +217,7 @@ export default function UnitSettingsPage({ user }) {
                   </div>
                   <div>
                     <label style={{ fontSize: 11.5, color: "#6b7280", fontWeight: 700 }}>Giá bán</label>
-                    <input type="number" value={base.price} onChange={e => setBase(b => ({ ...b, price: Number(e.target.value) || 0 }))}
+                    <input type="number" value={base.price} onChange={e => changeBasePrice(e.target.value)}
                       style={{ ...INP, marginTop: 4, textAlign: "right" }} />
                   </div>
                 </div>
@@ -228,6 +249,11 @@ export default function UnitSettingsPage({ user }) {
                       <input type="number" value={r.price}
                         onChange={e => updateRow(i, { price: Number(e.target.value) || 0 })}
                         style={{ ...INP, marginTop: 3, textAlign: "right" }} />
+                      {r.autoPrice && (
+                        <div style={{ fontSize: 10.5, color: "#059669", fontWeight: 700, marginTop: 2 }}>
+                          tự tính = {(Number(base.price) || 0).toLocaleString("vi-VN")}đ × {r.conversion}
+                        </div>
+                      )}
                     </div>
                     <button onClick={() => removeRow(i)} title="Xoá đơn vị"
                       style={{ height: 40, borderRadius: 10, border: "1.5px solid #fecaca", background: "#fef2f2", color: "#dc2626", fontWeight: 900, cursor: "pointer" }}>✕</button>

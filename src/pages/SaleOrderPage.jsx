@@ -423,6 +423,7 @@ export default function SaleOrderPage({ user }) {
       return [...prev, { part_id:part.id, part_name:part.name, sku:part.sku||"",
         unit_price: baseU ? baseU.price : (part.price||0), qty:1,
         stock_max: avail, stock_base: avail,
+        base_price: baseU ? Number(baseU.price) || 0 : (Number(part.price) || 0),
         unit_name: baseU ? baseU.name : "", conv: 1,
         units: u, is_combo: !!part._combo }];
     });
@@ -444,9 +445,15 @@ export default function SaleOrderPage({ user }) {
       const u = (item.units || []).find(x => x.name === unitName);
       if (!u) return item;
       const stockBase = Number(item.stock_base ?? item.stock_max ?? 0);
-      const maxQty = Math.max(1, Math.floor(stockBase / (Number(u.conversion) || 1)));
-      return { ...item, unit_name: u.name, conv: Number(u.conversion) || 1,
-        unit_price: Number(u.price) || 0, qty: Math.min(item.qty, maxQty), stock_max: maxQty };
+      const conv = Number(u.conversion) || 1;
+      const maxQty = Math.max(1, Math.floor(stockBase / conv));
+      const basePrice = Number(item.base_price) || 0;
+      // Tự hiện giá bán theo đơn vị: ưu tiên giá riêng của đơn vị, chưa có thì = giá cơ bản × quy đổi
+      const autoPrice = Math.round(basePrice * conv);
+      const price = Number(u.price) > 0 ? Number(u.price) : autoPrice;
+      return { ...item, unit_name: u.name, conv,
+        unit_price: price, price_auto: !(Number(u.price) > 0),
+        qty: Math.min(item.qty, maxQty), stock_max: maxQty };
     }));
   }
   // ── Chuyển nhanh hàng từ kho khác sang Kho BH để bán được ──
