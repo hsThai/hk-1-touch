@@ -9,8 +9,13 @@
  */
 import { SparePart } from "../pages/pb.jsx";
 
-const CACHE_KEY = "hk_catalog_search_v2";
-const CACHE_TTL = 12 * 60 * 60 * 1000; // 12 giờ
+const CACHE_KEY = "hk_catalog_search_v3";
+const CACHE_TTL = 30 * 60 * 1000; // 30 phút — đủ nhanh, và giá mới sửa sẽ hiện lại sớm
+
+/** Xoá cache danh mục (gọi sau khi thêm/sửa/xoá hàng hoá để POS thấy giá mới ngay) */
+export function invalidateCatalogCache() {
+  try { localStorage.removeItem(CACHE_KEY); } catch {}
+}
 
 /** Bỏ dấu tiếng Việt, về chữ thường, gom khoảng trắng */
 export function normalizeVN(s) {
@@ -116,13 +121,14 @@ export function searchProducts(index, query, { limit = 30 } = {}) {
  * Tải danh mục hàng hoá để tìm (có cache).
  * onProgress(pct) để hiển thị tiến độ khi lần đầu tải.
  */
-export async function loadCatalogForSearch(onProgress) {
+export async function loadCatalogForSearch(onProgress, opts) {
+  const maxAge = (opts && typeof opts.maxAgeMs === "number") ? opts.maxAgeMs : CACHE_TTL;
   // 1) Dùng cache nếu còn hạn
   try {
     const raw = localStorage.getItem(CACHE_KEY);
     if (raw) {
       const { ts, data } = JSON.parse(raw);
-      if (Array.isArray(data) && data.length && Date.now() - ts < CACHE_TTL) {
+      if (Array.isArray(data) && data.length && Date.now() - ts < maxAge) {
         onProgress && onProgress(100, true);
         return buildSearchIndex(data);
       }

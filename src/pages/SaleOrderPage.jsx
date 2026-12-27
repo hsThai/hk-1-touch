@@ -280,6 +280,10 @@ export default function SaleOrderPage({ user }) {
       if (document.visibilityState === "hidden") return;
       stockCache.current = {};
       if (searchResRef.current.length) loadStockInfo(searchResRef.current);
+      // Nạp lại danh mục nếu đã cũ > 5 phút → giá vừa sửa ở màn Quản lý hàng hoá hiện ra ngay
+      loadCatalogForSearch(undefined, { maxAgeMs: 5 * 60 * 1000 })
+        .then(idx => { if (idx) setCatalogIdx(idx); })
+        .catch(() => {});
     };
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);

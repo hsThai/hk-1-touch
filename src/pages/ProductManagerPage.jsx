@@ -55,6 +55,7 @@ function ActionBtn({ hint, onClick, children, fg = "#6366f1", bg = "#ede9fe", bd
  * Thêm / sửa / xóa / merge linh kiện — tham chiếu KiotViet Danh sách hàng hóa
  * @version 2026-08-18-v2 — danh mục động (ProductCategory entity) + quản lý danh mục
  */
+import { invalidateCatalogCache } from "../utils/productSearch.js";
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { pbFetch, SparePart, ProductCategory, logAction, uploadFile, normalizePbUrl, ensureStockLedgerForPart } from "./pb.jsx";
 import { usePermission } from "./PermissionContext.jsx";
@@ -293,12 +294,14 @@ function ProductFormModal({ item, categories, onSave, onClose, user }) {
       };
       if (isEdit) {
         await SparePart.update(item.id, payload);
+        invalidateCatalogCache();
         logAction(user, "update", "spare_part", item.id,
           "Sửa hàng hóa: " + payload.name + " — SKU: " + (payload.sku || "—"));
         // Bù sổ kho nếu hàng chưa từng có ledger ở kho active nào (tồn > 0)
         await ensureStockLedgerForPart({ ...item, ...payload });
       } else {
         const rec = await SparePart.create(payload);
+        invalidateCatalogCache();
         logAction(user, "create", "spare_part", rec.id,
           "Tạo hàng hóa mới: " + payload.name + " — SKU: " + (payload.sku || "—"));
         // Ghi sổ kho mặc định (Kho 1) để xuất linh kiện không bị "không có trong kho này"
@@ -477,6 +480,7 @@ function MergeModal({ source, items, onMerge, onClose, user }) {
     )) return;
     setMerging(true);
     try {
+      invalidateCatalogCache();
       await SparePart.update(target.id, {
         stock_qty: (Number(source.stock_qty) || 0) + (Number(target.stock_qty) || 0),
       });
@@ -642,6 +646,7 @@ export default function ProductManagerPage({ user }) {
     try {
       const newVal = !item.is_active;
       await SparePart.update(item.id, { is_active: newVal });
+      invalidateCatalogCache();
       logAction(user, newVal ? "activate" : "deactivate", "spare_part", item.id,
         (newVal ? "Kích hoạt" : "Vô hiệu hóa") + ": " + item.name);
       load();
