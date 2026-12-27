@@ -951,7 +951,8 @@ export default function SaleOrderPage({ user }) {
           <div style={{ padding:"12px 16px", borderBottom:"1px solid #f3f4f6", fontWeight:800, fontSize:14 }}>
             🛒 Giỏ hàng ({cart.length} SP)
           </div>
-          {cart.map((item,idx) => (
+          {cart.map((item,idx) => isPC ? (
+            /* ── PC: một hàng ngang ── */
             <div key={idx} style={{ padding:"12px 16px", borderBottom:"1px solid #f3f4f6",
               display:"flex", alignItems:"center", gap:10 }}>
               <ProductThumb partId={item.part_id} sku={item.sku} size={48} />
@@ -982,8 +983,8 @@ export default function SaleOrderPage({ user }) {
                 <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
                   {(item.units || []).length > 1 && (
                     <select value={item.unit_name || ""} onChange={e=>changeUnit(idx, e.target.value)}
-                      style={{ height:32, borderRadius:8, border:"1.5px solid #c7d2fe", background:"#eef2ff",
-                        padding:"0 6px", fontSize:12.5, fontWeight:700, color:"#4338ca", maxWidth:170 }}>
+                      style={{ height:34, borderRadius:9, border:"1.5px solid #c7d2fe", background:"#eef2ff",
+                        padding:"0 6px", fontSize:12.5, fontWeight:700, color:"#4338ca", maxWidth:150 }}>
                       {(item.units || []).map(u => (
                         <option key={u.name} value={u.name}>
                           {u.name}{u.is_base ? " (cơ bản)" : ` = ${u.conversion}`}
@@ -995,41 +996,139 @@ export default function SaleOrderPage({ user }) {
                     onChange={e=>updatePrice(idx,e.target.value)}
                     style={{ width:100, height:32, borderRadius:8, border:"1.5px solid #e5e7eb", padding:"0 8px", fontSize:13 }} />
                   <span style={{ fontSize:12, color:"#6b7280" }}>{item.is_combo ? "đ/combo" : `đ/${item.unit_name || "cái"}`}</span>
+                  {!Number(item.unit_price) && (
+                    <span style={{ fontSize:11, fontWeight:800, color:"#dc2626", background:"#fef2f2",
+                      border:"1px solid #fecaca", borderRadius:99, padding:"2px 8px" }}>⚠ chưa có giá</span>
+                  )}
                 </div>
               </div>
-              <button type="button"
-                onClick={e=>toggleInfo(e, item.part_id)}
-                title="Xem tồn kho các kho khác (tham khảo)"
-                style={{ width:24, height:24, borderRadius:"50%", border:"1.5px solid #93c5fd",
-                  background: infoPop?.id===item.part_id ? "#2563eb" : "#eff6ff",
-                  color: infoPop?.id===item.part_id ? "#fff" : "#2563eb",
-                  fontWeight:900, fontSize:12, cursor:"pointer", lineHeight:1, flexShrink:0 }}>i</button>
+                  <button type="button" onClick={e=>toggleInfo(e, item.part_id)}
+                    title="Xem tồn kho các kho khác (tham khảo)"
+                    style={{ width:26, height:26, borderRadius:"50%", border:"1.5px solid #93c5fd",
+                      background: infoPop?.id===item.part_id ? "#2563eb" : "#eff6ff",
+                      color: infoPop?.id===item.part_id ? "#fff" : "#2563eb",
+                      fontWeight:900, fontSize:12, cursor:"pointer", lineHeight:1, flexShrink:0 }}>i</button>
               <div style={{ display:"flex", alignItems:"center", gap:6 }}>
-                <button onClick={()=>updateQty(idx,-1)} style={{ width:32, height:32, borderRadius:8, border:"1.5px solid #e5e7eb", background:"#f9fafb", cursor:"pointer", fontWeight:900, fontSize:16 }}>−</button>
-                <input
-                  className="qty-input"
-                  type="number" inputMode="numeric" min="1"
-                  max={item.stock_max || undefined}
-                  value={item.qty}
-                  onChange={e => {
-                    const v = e.target.value;
-                    setCart(prev => prev.map((x,j) => j===idx
-                      ? { ...x, qty: v === "" ? "" : Math.max(0, Math.floor(Number(v) || 0)) }
-                      : x));
-                  }}
-                  onFocus={e => e.target.select()}
-                  onBlur={() => setCart(prev => prev.map((x,j) => j===idx
-                    ? { ...x, qty: Math.min(Math.max(1, Math.floor(Number(x.qty) || 1)), Number(x.stock_max) || 999999) }
-                    : x))}
-                  onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
-                  style={{ width:58, height:32, textAlign:"center", fontWeight:800, fontSize:15,
-                    border:"1.5px solid #d1d5db", borderRadius:8, padding:0, color:"#111827",
-                    background:"#fff" }}
-                />
-                <button onClick={()=>updateQty(idx,+1)} style={{ width:32, height:32, borderRadius:8, border:"1.5px solid #e5e7eb", background:"#f9fafb", cursor:"pointer", fontWeight:900, fontSize:16 }}>+</button>
+                  <button onClick={()=>updateQty(idx,-1)} aria-label="Giảm"
+                    style={{ width:34, height:34, borderRadius:9, border:"1.5px solid #e5e7eb", background:"#f9fafb", cursor:"pointer", fontSize:17, fontWeight:800, color:"#374151", lineHeight:1 }}>−</button>
+                  <input
+                    className="qty-input"
+                    type="number" inputMode="numeric" min="1"
+                    max={item.stock_max || undefined}
+                    value={item.qty}
+                    placeholder="SL"
+                    onChange={e => {
+                      const v = e.target.value;
+                      setCart(prev => prev.map((x,j) => j===idx
+                        ? { ...x, qty: v === "" ? "" : Math.max(0, Math.floor(Number(v) || 0)) }
+                        : x));
+                    }}
+                    onFocus={e => e.target.select()}
+                    onBlur={() => setCart(prev => prev.map((x,j) => j===idx
+                      ? { ...x, qty: Math.min(Math.max(1, Math.floor(Number(x.qty) || 1)), Number(x.stock_max) || 999999) }
+                      : x))}
+                    onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
+                    style={{ width:64, height:34, textAlign:"center", fontWeight:800, fontSize:15,
+                      border:"1.5px solid #d1d5db", borderRadius:9, padding:0, color:"#111827", background:"#fff" }}
+                  />
+                  <button onClick={()=>updateQty(idx,+1)} aria-label="Tăng"
+                    style={{ width:34, height:34, borderRadius:9, border:"1.5px solid #e5e7eb", background:"#f9fafb", cursor:"pointer", fontSize:17, fontWeight:800, color:"#374151", lineHeight:1 }}>+</button>
               </div>
               <div style={{ fontWeight:800, fontSize:14, color:"#059669", minWidth:72, textAlign:"right" }}>{fmtMoney(item.qty*item.unit_price)}</div>
               <button onClick={()=>removeItem(idx)} style={{ background:"none", border:"none", cursor:"pointer", color:"#dc2626", fontSize:22, padding:2 }}>×</button>
+            </div>
+          ) : (
+            /* ── Điện thoại: thẻ 3 tầng, dễ bấm ── */
+            <div key={idx} style={{ padding:"12px 14px", borderBottom:"1px solid #f3f4f6" }}>
+              <div style={{ display:"flex", gap:10, alignItems:"flex-start" }}>
+                <ProductThumb partId={item.part_id} sku={item.sku} size={46} />
+                <div style={{ flex:1, minWidth:0 }}>
+                  <div style={{ display:"flex", alignItems:"flex-start", gap:8 }}>
+                    <div style={{ flex:1, minWidth:0, fontWeight:700, fontSize:13.5, lineHeight:1.35 }}>
+                      {item.part_name}
+                      {item.is_combo && (
+                        <span style={{ marginLeft:6, fontSize:10, fontWeight:800, color:"#7c3aed",
+                          background:"#ede9fe", borderRadius:99, padding:"1px 7px", verticalAlign:"middle" }}>
+                          COMBO
+                        </span>
+                      )}
+                    </div>
+                    <button onClick={()=>removeItem(idx)} aria-label="Xoá"
+                      style={{ background:"#fef2f2", border:"1px solid #fecaca", color:"#dc2626", width:28, height:28,
+                        borderRadius:8, fontSize:16, fontWeight:900, cursor:"pointer", lineHeight:1, flexShrink:0 }}>×</button>
+                  </div>
+                {item.is_combo && (
+                  <div style={{ background:"#faf5ff", border:"1px dashed #ddd6fe", borderRadius:8,
+                    padding:"5px 8px", marginBottom:6 }}>
+                    <div style={{ fontSize:10, fontWeight:800, color:"#7c3aed", marginBottom:2, letterSpacing:.2 }}>
+                      GỒM {(comboItems[item.part_id] || []).length} MÓN
+                    </div>
+                    {(comboItems[item.part_id] || []).map((ci, k) => (
+                      <div key={k} style={{ fontSize:11, color:"#4b5563", lineHeight:1.5, display:"flex", justifyContent:"space-between", gap:6 }}>
+                        <span style={{ overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>• {ci.part_name}</span>
+                        <b style={{ flexShrink:0, color:"#7c3aed" }}>x{(Number(ci.qty) || 1) * item.qty}</b>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                  <div style={{ display:"flex", alignItems:"center", gap:8, marginTop:8, flexWrap:"wrap" }}>
+                  {(item.units || []).length > 1 && (
+                    <select value={item.unit_name || ""} onChange={e=>changeUnit(idx, e.target.value)}
+                      style={{ height:34, borderRadius:9, border:"1.5px solid #c7d2fe", background:"#eef2ff",
+                        padding:"0 6px", fontSize:12.5, fontWeight:700, color:"#4338ca", maxWidth:150 }}>
+                      {(item.units || []).map(u => (
+                        <option key={u.name} value={u.name}>
+                          {u.name}{u.is_base ? " (cơ bản)" : ` = ${u.conversion}`}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                    <input type="number" value={item.unit_price} min={0} inputMode="numeric"
+                      onChange={e=>updatePrice(idx,e.target.value)}
+                      style={{ width:104, height:34, borderRadius:9, border:"1.5px solid #e5e7eb", padding:"0 8px", fontSize:13.5, textAlign:"right" }} />
+                    <span style={{ fontSize:12.5, color:"#6b7280" }}>{item.is_combo ? "đ/combo" : `đ/${item.unit_name || "cái"}`}</span>
+                    {!Number(item.unit_price) && (
+                      <span style={{ fontSize:11, fontWeight:800, color:"#dc2626", background:"#fef2f2",
+                        border:"1px solid #fecaca", borderRadius:99, padding:"2px 8px" }}>⚠ chưa có giá</span>
+                    )}
+                  <button type="button" onClick={e=>toggleInfo(e, item.part_id)}
+                    title="Xem tồn kho các kho khác (tham khảo)"
+                    style={{ width:26, height:26, borderRadius:"50%", border:"1.5px solid #93c5fd",
+                      background: infoPop?.id===item.part_id ? "#2563eb" : "#eff6ff",
+                      color: infoPop?.id===item.part_id ? "#fff" : "#2563eb",
+                      fontWeight:900, fontSize:12, cursor:"pointer", lineHeight:1, flexShrink:0 }}>i</button>
+                  </div>
+                  <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:8, marginTop:10 }}>
+                    <div style={{ display:"flex", alignItems:"center", gap:6 }}>
+                  <button onClick={()=>updateQty(idx,-1)} aria-label="Giảm"
+                    style={{ width:34, height:34, borderRadius:9, border:"1.5px solid #e5e7eb", background:"#f9fafb", cursor:"pointer", fontSize:17, fontWeight:800, color:"#374151", lineHeight:1 }}>−</button>
+                  <input
+                    className="qty-input"
+                    type="number" inputMode="numeric" min="1"
+                    max={item.stock_max || undefined}
+                    value={item.qty}
+                    placeholder="SL"
+                    onChange={e => {
+                      const v = e.target.value;
+                      setCart(prev => prev.map((x,j) => j===idx
+                        ? { ...x, qty: v === "" ? "" : Math.max(0, Math.floor(Number(v) || 0)) }
+                        : x));
+                    }}
+                    onFocus={e => e.target.select()}
+                    onBlur={() => setCart(prev => prev.map((x,j) => j===idx
+                      ? { ...x, qty: Math.min(Math.max(1, Math.floor(Number(x.qty) || 1)), Number(x.stock_max) || 999999) }
+                      : x))}
+                    onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
+                    style={{ width:64, height:34, textAlign:"center", fontWeight:800, fontSize:15,
+                      border:"1.5px solid #d1d5db", borderRadius:9, padding:0, color:"#111827", background:"#fff" }}
+                  />
+                  <button onClick={()=>updateQty(idx,+1)} aria-label="Tăng"
+                    style={{ width:34, height:34, borderRadius:9, border:"1.5px solid #e5e7eb", background:"#f9fafb", cursor:"pointer", fontSize:17, fontWeight:800, color:"#374151", lineHeight:1 }}>+</button>
+                    </div>
+                    <div style={{ fontWeight:800, fontSize:15, color:"#059669" }}>{fmtMoney(item.qty*item.unit_price)}</div>
+                  </div>
+                </div>
+              </div>
             </div>
           ))}
         </div>
