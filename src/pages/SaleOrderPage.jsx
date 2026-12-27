@@ -913,6 +913,16 @@ export default function SaleOrderPage({ user }) {
                   ) : sellableQty(p) > 0
                     ? <span style={{ fontSize:12, background:"#dcfce7", color:"#059669", borderRadius:99, padding:"2px 10px", fontWeight:700 }}>Kho BH: {sellableQty(p)}</span>
                     : <span style={{ fontSize:12, background:"#fee2e2", color:"#dc2626", borderRadius:99, padding:"2px 10px", fontWeight:700 }}>Kho BH: 0</span>}
+                  {!p._combo && sellableQty(p) <= 0 && (() => {
+                    const o = otherStockLines(p).filter(x => Number(x.qty) > 0)[0];
+                    return o ? (
+                      <span title="Hàng đang nằm ở kho khác — chuyển sang Kho BH mới bán được"
+                        style={{ fontSize:11, background:"#fffbeb", color:"#b45309", border:"1px solid #fde68a",
+                          borderRadius:99, padding:"2px 8px", fontWeight:800, whiteSpace:"nowrap" }}>
+                        {o.name}: {o.qty}
+                      </span>
+                    ) : null;
+                  })()}
                   <button type="button"
                     onClick={e=>toggleInfo(e, p.id)}
                     title="Xem tồn kho các kho khác (tham khảo)"

@@ -57,7 +57,7 @@ function ActionBtn({ hint, onClick, children, fg = "#6366f1", bg = "#ede9fe", bd
  */
 import { invalidateCatalogCache } from "../utils/productSearch.js";
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
-import { pbFetch, SparePart, ProductCategory, logAction, uploadFile, normalizePbUrl, ensureStockLedgerForPart } from "./pb.jsx";
+import { pbFetch, SparePart, ProductCategory, StockLedger, Warehouse, logAction, uploadFile, normalizePbUrl, ensureStockLedgerForPart } from "./pb.jsx";
 import { usePermission } from "./PermissionContext.jsx";
 import { refreshProductImages } from "./ProductThumb.jsx";
 import CategoryManagerModal from "./CategoryManagerModal.jsx";
@@ -595,6 +595,29 @@ export default function ProductManagerPage({ user }) {
     } catch {}
   }, []);
 
+  // Tồn thực ở Kho BH theo từng mặt hàng (danh sách đang hiện "Tồn" = tổng mọi kho nên dễ tưởng bán được)
+  const [bhMap, setBhMap] = useState({});
+  useEffect(() => {
+    let dead = false;
+    (async () => {
+      try {
+        const [whs, leds] = await Promise.all([
+          Warehouse.listAll({}).catch(() => []),
+          StockLedger.listAll({}).catch(() => []),
+        ]);
+        if (dead) return;
+        const bhIds = (whs || []).filter(w => /^kho\s*bh$/i.test((w.name || "").trim()) || (w.code || "").toUpperCase() === "KHO-BH").map(w => w.id);
+        const m = {};
+        for (const l of (leds || [])) {
+          if (!bhIds.includes(l.warehouse_id)) continue;
+          m[l.part_id] = (m[l.part_id] || 0) + (Number(l.qty_on_hand) || 0);
+        }
+        setBhMap(m);
+      } catch {}
+    })();
+    return () => { dead = true; };
+  }, []);
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -815,6 +838,12 @@ export default function ProductManagerPage({ user }) {
                       }}>
                         {stock}
                       </span>
+                      {stock > 0 && (bhMap[item.id] || 0) <= 0 && (
+                        <div style={{ fontSize:10.5, fontWeight:800, color:"#b45309", marginTop:3, whiteSpace:"nowrap" }}
+                          title="Tồn này nằm ở kho khác (thường là Kho16), muốn bán phải chuyển sang Kho BH">
+                          BH: 0 · chỉ ở kho khác
+                        </div>
+                      )}
                     </td>
                     {(isAdmin || canStockCard) && (
                       <td style={{ padding:"10px 14px", textAlign:"center" }}>
