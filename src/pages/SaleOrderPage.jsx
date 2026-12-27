@@ -341,7 +341,7 @@ export default function SaleOrderPage({ user }) {
     const base = list.find(u => u.is_base);
     return list.filter(u => u.is_base || u.is_direct_sale !== false)
       .map(u => ({ name: u.name, conversion: Number(u.conversion) || 1,
-        price: Number(u.price) || (base ? Number(base.price) : 0) || 0, is_base: !!u.is_base }));
+        price: Number(u.price) || 0, is_base: !!u.is_base }));
   }
   const [idxPct, setIdxPct] = useState(0);
 
