@@ -9,7 +9,7 @@
  */
 import { SparePart } from "../pages/pb.jsx";
 
-const CACHE_KEY = "hk_catalog_search_v3";
+const CACHE_KEY = "hk_catalog_search_v4";
 const CACHE_TTL = 30 * 60 * 1000; // 30 phút — đủ nhanh, và giá mới sửa sẽ hiện lại sớm
 
 /** Xoá cache danh mục (gọi sau khi thêm/sửa/xoá hàng hoá để POS thấy giá mới ngay) */
@@ -135,15 +135,27 @@ export async function loadCatalogForSearch(onProgress, opts) {
     }
   } catch { /* cache hỏng thì bỏ qua */ }
 
-  // 2) Tải mới
-  const FIELDS = "id,sku,name,unit,price,retail_price,cost_price,stock_qty,category,images,is_active";
-  const PER = 500, MAX_PAGES = 40;
+  // 2) Tải mới — tải ĐỦ toàn bộ danh mục (trước đây dừng sớm khi 1 trang lỗi nên chỉ có 1.500/12.487 mặt hàng,
+  //    khiến tìm hàng không ra và giá hiện 0)
+  const FIELDS = "id,sku,name,unit,price,retail_price,cost_price,stock_qty,category,is_active";
+  const PER = 500, MAX_PAGES = 100;
   const all = [];
+  let totalItems = null;
   for (let page = 1; page <= MAX_PAGES; page++) {
-    const rows = await SparePart.list({ sort: "name", limit: PER, page, fields: FIELDS }).catch(() => []);
-    all.push(...(rows || []));
-    onProgress && onProgress(Math.min(99, Math.round((page * PER) / 130)), false);
-    if ((rows || []).length < PER) break;
+    let rows = null;
+    for (let attempt = 0; attempt < 3 && rows === null; attempt++) {
+      try {
+        const r = await SparePart.list({ sort: "name", limit: PER, page, fields: FIELDS });
+        rows = r || [];
+      } catch (e) {
+        if (attempt === 2) { rows = null; break; }
+        await new Promise(res => setTimeout(res, 400 * (attempt + 1)));
+      }
+    }
+    if (rows === null) break;            // lỗi thật sự sau 3 lần thử
+    all.push(...rows);
+    onProgress && onProgress(Math.min(99, Math.round((all.length / (totalItems || 13000)) * 100)), false);
+    if (rows.length < PER) break;        // trang cuối
   }
 
   const packed = all.map(pack);

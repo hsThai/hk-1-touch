@@ -336,6 +336,19 @@ export default function SaleOrderPage({ user }) {
         const local = searchProducts(catalogIdx, q, { limit: 30 });
         setSearchRes([...comboHits, ...local]);
         loadStockInfo(local);
+        if (local.length > 0) return;
+        // Danh mục trên máy có thể chưa tải đủ → tìm dự phòng trên server để không bỏ sót hàng
+        try {
+          const qq = q.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+          const found = await SparePart.list({
+            filter: `is_active=true && (name~"${qq}" || sku~"${qq}")`,
+            sort: "-stock_qty", limit: 30,
+          });
+          if ((found || []).length) {
+            setSearchRes([...comboHits, ...found]);
+            loadStockInfo(found);
+          }
+        } catch {}
         return;
       }
 
